@@ -1,160 +1,134 @@
 <div align="center">
 
-<img src="assets/microduck-logo.svg" width="68" alt="MicroDuck Logo" />
+<img src="assets/microduck-logo.svg" width="52" alt="MicroDuck-Qwen" />
 
-# MicroDuck × Qwen-VL
+# MicroDuck-Qwen
 
-**用自然语言指挥单机与多机 MicroDuck 在 MuJoCo 中跨房间搜寻并返回**
+### Deploying and Evaluating Language-Controlled Single- and Multi-Robot MicroDucks in MuJoCo
 
-<sub>Qwen3-VL-4B 看图选技能 · 几何执行器建图规划 · 官方 50 Hz 双足步态 · 2–4 机协同</sub>
+Hechuan Zhang &nbsp;·&nbsp; Supervised by Prof. Yi R. (May) Fung<br />
+<sub>The Hong Kong University of Science and Technology (HKUST) · CSIT 6910 Independent Project</sub>
 
 <br />
 
 <p>
-  <a href="https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-qwen-live-demo.ipynb">
-    <img src="https://img.shields.io/badge/Colab-单机演示-0D8A82?style=for-the-badge&logo=googlecolab&logoColor=white" alt="单机 Colab 演示" />
-  </a>
-  <a href="https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-qwen-multi-demo.ipynb">
-    <img src="https://img.shields.io/badge/Colab-多机协同_(2--4只)-142642?style=for-the-badge&logo=googlecolab&logoColor=white" alt="多机 Colab 演示" />
-  </a>
-  <a href="https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-baseline.ipynb">
-    <img src="https://img.shields.io/badge/Colab-官方基线-475569?style=for-the-badge&logo=googlecolab&logoColor=white" alt="官方 MicroDuck 基线" />
-  </a>
-  <a href="https://huggingface.co/atlasmarkz/microduck-skill-agent">
-    <img src="https://img.shields.io/badge/HuggingFace-模型权重-B45E09?style=for-the-badge&logo=huggingface&logoColor=white" alt="Hugging Face 模型权重" />
-  </a>
+  <a href="https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-qwen-live-demo.ipynb"><img src="https://img.shields.io/badge/Colab-Single--Robot_Demo-142642?style=flat-square&logo=googlecolab&logoColor=white" alt="Single-Robot Colab Demo" /></a>
+  <a href="https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-qwen-multi-demo.ipynb"><img src="https://img.shields.io/badge/Colab-Multi--Robot_Demo_(2--4)-0D8A82?style=flat-square&logo=googlecolab&logoColor=white" alt="Multi-Robot Colab Demo" /></a>
+  <a href="https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-baseline.ipynb"><img src="https://img.shields.io/badge/Colab-Official_Baseline-475569?style=flat-square&logo=googlecolab&logoColor=white" alt="Official MicroDuck Baseline" /></a>
+  <a href="https://huggingface.co/atlasmarkz/microduck-skill-agent"><img src="https://img.shields.io/badge/HuggingFace-lang--v2_Weights-8C4A08?style=flat-square&logo=huggingface&logoColor=white" alt="HuggingFace Weights" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748B?style=flat-square" alt="MIT License" /></a>
 </p>
 
 <br />
 
-<img src="assets/microduck-navigation-demo.gif" width="100%" alt="单机 MicroDuck 跨房间找蓝球并返回起点（5x 播放）" />
+<img src="assets/microduck-navigation-demo.gif" width="100%" alt="Single-robot closed-loop cross-room navigation and return rollout on seed 98107" />
 
-<sub><b>单机跨房间找蓝球并返回（Seed 98107 · 5× 播放）</b> — 实际用时 <code>114.5 s</code>，四步闭环 <code>explore → approach → return_home → done</code>，终点距起点 <code>8.1 cm</code>、<code>0</code> 碰撞 · <a href="assets/microduck-navigation-demo.json">逐步日志</a></sub>
-
-<br /><br />
-
-<table>
-  <tr>
-    <td align="center" width="25%"><h3>77 / 80</h3><sub>单机闭环完成率<br/>（LoRA 73/80 · 规则 77/80）</sub></td>
-    <td align="center" width="25%"><h3>32 / 32</h3><sub>全新布局因果检验<br/>（反馈开启 26→32, p=0.031）</sub></td>
-    <td align="center" width="25%"><h3>10 / 10</h3><sub>双机协同物理到达<br/>（0 重叠 p=0.0078 · 0 碰撞）</sub></td>
-    <td align="center" width="25%"><h3>40.6 s</h3><sub>2 机 2×2 实跑完成<br/>（较单机 114.5 s 提速 2.8×）</sub></td>
-  </tr>
-</table>
+<p align="left">
+  <sub><b>Figure 1.</b> Closed-loop cross-room search and return in MuJoCo (seed <code>98107</code>, 5× playback). Given a natural-language instruction, <code>Qwen3-VL-4B (lang-v2)</code> executes <code>explore → approach → return_home → done</code> in 114.5 s, finishing 8.1 cm from the starting pose with zero contacts (<a href="assets/microduck-navigation-demo.json">event log</a>).</sub>
+</p>
 
 </div>
 
----
+## Overview
 
-## 🦆 多机协同实跑（2–4 只 MicroDuck）
+**MicroDuck-Qwen** pairs Pollen Robotics' open-source 50 Hz bipedal walker in MuJoCo with a decoupled **VLM skill planner** (`Qwen3-VL-4B`) and a **geometric execution harness** (occupancy mapping, frontier A*, clearance verification, and outcome feedback). We evaluate single-robot navigation, termination, and LoRA adaptation across 80-task ablations and 32 fresh-layout causal checks, and extend the harness via `MjSpec.attach` to a **58-episode multi-MicroDuck cooperative search benchmark** comparing independent, decentralized (DM³-Nav-style), and centralized (Co-NavGPT-style) coordination across 2×2 and 3×3 layouts.
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="assets/multi-duck-2ducks-demo.gif" width="100%" alt="2 只 MicroDuck 2x2 房间协同演示" />
-      <br />
-      <b>2 机 · 2×2 房间</b><br />
-      <sub><code>2.2 s</code> 发现目标 · <code>40.6 s</code> 全队返航 · <code>0</code> 重叠 / <code>0</code> 碰撞</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="assets/multi-duck-4ducks-demo.gif" width="100%" alt="4 只 MicroDuck 3x3 九房间协同演示" />
-      <br />
-      <b>4 机 · 3×3 九房间</b><br />
-      <sub><code>46.6 s</code> 全队返航 · 覆盖 <code>5</code> 房间 · <code>0</code> 重叠 / <code>0</code> 碰撞</sub>
-    </td>
-  </tr>
-</table>
+## Multi-Robot Cooperative Demonstrations
 
----
+<p align="center">
+  <img src="assets/multi-duck-2ducks-demo.gif" width="49%" alt="Two-MicroDuck cooperative search in 2x2 rooms (seed 98107)" />
+  &nbsp;
+  <img src="assets/multi-duck-4ducks-demo.gif" width="49%" alt="Four-MicroDuck cooperative search in 3x3 rooms (seed 98107)" />
+</p>
 
-## 🧩 系统架构
+<p align="left">
+  <sub><b>Figure 2.</b> Live multi-MicroDuck GPU rollouts on seed <code>98107</code> with independent 50 Hz gait controllers sharing one 4-bit <code>Qwen3-VL-4B (lang-v2)</code> planner. <b>Left (2 robots, 2×2 rooms):</b> first target sighting at 2.2 s and full team return in 40.6 s (vs. 114.5 s single-robot), 0 room overlaps, 0 inter-robot contacts. <b>Right (4 robots, 3×3 rooms):</b> full return in 46.6 s across 5 explored rooms, 0 overlaps, 0 contacts.</sub>
+</p>
 
-<div align="center">
-  <img src="assets/architecture-overview.png" width="100%" alt="MicroDuck × Qwen-VL 系统架构图" />
-</div>
+## System Architecture
 
-<br />
+<p align="center">
+  <img src="assets/architecture-overview.png" width="100%" alt="Decoupled VLM planner, geometric skill harness, and 50 Hz bipedal walker architecture" />
+</p>
 
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <b>① VLM 技能决策</b><br />
-      <sub><code>Qwen3-VL-4B</code> 读取第一视角 RGB 与中英文指令，每步输出结构化技能 JSON。</sub>
-    </td>
-    <td width="33%" valign="top">
-      <b>② 几何执行与安全校验</b><br />
-      <sub>深度建图、前沿 A* 路径规划、净空停车与状态回传，驱动官方 <code>50 Hz</code> ONNX 步态。</sub>
-    </td>
-    <td width="33%" valign="top">
-      <b>③ 多机场景与通信协同</b><br />
-      <sub>通过 <code>MjSpec.attach</code> 装配 2–4 只机器人共享 VLM，支持去中心化广播与中心化分区。</sub>
-    </td>
-  </tr>
-</table>
+<p align="left">
+  <sub><b>Figure 3.</b> Decoupled closed-loop architecture. <code>Qwen3-VL-4B</code> observes first-person RGB and execution history to select one bounded JSON skill per decision; the deterministic harness uses simulated depth and odometry for occupancy mapping, frontier A*, guarded approach, and clearance stops before driving the frozen 50 Hz ONNX gait policy.</sub>
+</p>
 
----
+## Experimental Results
 
-## 📊 实验结果
+### Single-Robot Control & Termination Ablation
 
-### 单机 80 任务控制消融
+Evaluated across 80 instructions on 16 procedural 2×2 layouts using ground-truth MuJoCo state scoring (target ≤ 37.5 cm, return ≤ 17.5 cm, zero contacts). Full records: [experiments/lang-v1/summary.md](experiments/lang-v1/summary.md) · [docs/improvement-evidence.md](docs/improvement-evidence.md).
 
-| 控制配置 | 总计 | 走近返回 | 定距移动 | 跨房间找球 |
+| Configuration | Approach & Return | Fixed Move | Cross-Room Search | Overall |
 | :--- | :---: | :---: | :---: | :---: |
-| 冻结 Qwen3-VL-4B（仅基本动作） | `0/80` | 0/16 | 0/16 | 0/48 |
-| 冻结模型 + 技能与导航框架 | `25/80` | 0/16 | 0/16 | 25/48 |
-| 同一框架 + 结束规则 | **`77/80`** | **16/16** | **16/16** | **45/48** |
-| 同一框架 + LoRA（`lang-v2`） | **`73/80`** | **16/16** | **16/16** | 41/48 |
+| Frozen `Qwen3-VL-4B` (primitives only) | 0/16 | 0/16 | 0/48 | 0/80 |
+| Frozen `Qwen3-VL-4B` + skill harness | 0/16 | 0/16 | 25/48 | 25/80 |
+| Frozen `Qwen3-VL-4B` + harness + termination rules\* | **16/16** | **16/16** | **45/48** | **77/80** |
+| LoRA (`lang-v2`) + skill harness | **16/16** | **16/16** | 41/48 | 73/80 |
 
-> [!NOTE]
-> 在 32 个全新布局的配对因果检验中，仅开启定距移动完成反馈即把成功率从 **26/32 提升至 32/32**（`p = 0.031`）。详见 [单机实验记录](experiments/lang-v1/summary.md) · [详细对比](docs/improvement-evidence.md)。
+<sub>\*Termination rules were derived from failures on these layouts (descriptive; vs. LoRA McNemar <i>p</i> = 0.219). In a separate paired causal test on <b>32 unseen layouts</b> with the adapter held fixed, enabling move-completion feedback raised 20 cm move completion from <b>26/32 to 32/32</b> (exact McNemar <i>p</i> = 0.031).</sub>
 
-<br />
+### Multi-MicroDuck Cooperative Search Benchmark (58 Episodes)
 
-### 多机 58 轮受控基准（全新未见布局 · 同房间出发）
+Evaluated on fresh unseen seed ranges disjoint from all single-robot splits (`99500–99509` in 2×2, 95 s cap; `99600–99605` in 3×3, 115 s cap). All robots spawn inside `start_room` and search for the unique missing ball colour absent from `start_room`. Full data & runner: [experiments/multi-duck-v1/summary.md](experiments/multi-duck-v1/summary.md) · [results.json](experiments/multi-duck-v1/results.json).
 
-<div align="center">
-  <img src="assets/multi-duck-benchmark.png" width="100%" alt="58 轮多机 MicroDuck 受控基准结果" />
-</div>
+<p align="center">
+  <img src="assets/multi-duck-benchmark.png" width="100%" alt="58-episode multi-MicroDuck cooperative search benchmark results across 2x2 coordination and 3x3 scaling" />
+</p>
 
-<br />
+| Suite | Configuration | Sight | Reach | Return | Sight (s) | Makespan (s) | Overlap | Contacts |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 2×2 (10 seeds) | `1-Duck Baseline` | 7/10 | 7/10 | 5/10 | 41.5 | 81.7 | 0 | 0 |
+| 2×2 (10 seeds) | `2-Duck Independent` | 9/10 | 8/10 | 4/10 | 29.5 | 89.0 | 10 | 59 |
+| 2×2 (10 seeds) | `2-Duck Decentralized` (DM³-Nav-style) | **10/10** | **10/10** | **7/10** | **20.3** | **73.9** | **0** | **0** |
+| 2×2 (10 seeds) | `2-Duck Centralized` (Co-NavGPT-style) | **10/10** | **10/10** | **7/10** | 21.2 | **73.9** | **0** | **0** |
+| 3×3 (6 seeds) | `1-Duck Baseline` | 3/6 | 3/6 | 2/6 | 72.6 | 100.1 | 0 | 0 |
+| 3×3 (6 seeds) | `2-Duck Centralized` | 3/6 | 3/6 | 2/6 | 74.9 | 100.1 | 6 | 0 |
+| 3×3 (6 seeds) | `4-Duck Centralized` | **5/6** | **4/6** | **3/6** | **53.4** | **99.0** | 16 | 12 |
 
-| 场景 · 配置 | 发现 | 到达 | 返回 | 发现耗时 | Makespan | 重叠 | 碰撞 |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 2×2 · `1-Duck` | 7/10 | 7/10 | 5/10 | 41.5 s | 81.7 s | 0 | 0 |
-| 2×2 · `2-Duck Indep.`（无通信） | 9/10 | 8/10 | `4/10` | 29.5 s | 89.0 s | `10` | `59` |
-| 2×2 · `2-Duck Decent.`（DM³-Nav 风格） | **10/10** | **10/10** | **7/10** | **20.3 s** | **73.9 s** | **0** | **0** |
-| 2×2 · `2-Duck Central.`（Co-NavGPT 风格） | **10/10** | **10/10** | **7/10** | 21.2 s | **73.9 s** | **0** | **0** |
-| 3×3 · `1-Duck` / `2-Duck` | 3/6 | 3/6 | 2/6 | 72.6 / 74.9 s | 100.1 s | 0 / 6 | 0 |
-| 3×3 · `4-Duck Central.` | **5/6** | **4/6** | **3/6** | **53.4 s** | **99.0 s** | 16 | 12 |
+<sub><b>Key findings:</b> (1) Uncoordinated two-robot search regresses in full return (4/10 vs. 5/10) with 10 overlaps and 59 inter-robot contact steps. (2) Decentralized peer messaging (3.6 msgs/ep) matches centralized partitioning (3.0 msgs/ep), eliminating overlap (exact sign test <i>p</i> = 0.0078) and reducing makespan (<i>p</i> = 0.0156) with 10/10 target reach and 0 contacts. (3) Scaling to 4 robots in 3×3 rooms increases discovery (3/6 → 5/6) while exposing doorway transit congestion (12 contact steps on seed <code>99605</code>). All evaluations are in MuJoCo simulation only.</sub>
 
-> [!TIP]
-> **协同优于单纯堆数量**：无通信双机反而拉低返回率并产生 59 步碰撞；去中心化广播与中心化分工均达 **10/10 到达、0 重叠（`p = 0.0078`）、0 碰撞**（Makespan `p = 0.0156`）；4 机将 9 房间发现率推高至 **5/6**。详见 [多机实验记录](experiments/multi-duck-v1/summary.md) · [原始 JSON](experiments/multi-duck-v1/results.json)。
+## Interactive Notebooks & Reproduction
 
----
-
-## 🚀 在线体验与本地复现
-
-| 入口 | 内容 | 运行环境 |
+| Notebook | Description | Runtime |
 | :--- | :--- | :---: |
-| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-qwen-live-demo.ipynb) **单机交互演示** | 四组对照回放 + 实时中文对话控制 | Colab T4 |
-| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-qwen-multi-demo.ipynb) **多机协同演示** | 2–4 只 MicroDuck · 2×2 / 3×3 · 三种协同模式 | Colab T4 |
-| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-baseline.ipynb) **官方 MicroDuck 基线** | 10 个官方策略演示 + 方向键试驾（免下载 VLM） | CPU / GPU |
+| [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-qwen-live-demo.ipynb) **Single-Robot Live Demo** | 8-task 4-arm replay gallery + interactive language control | Colab T4 |
+| [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-qwen-multi-demo.ipynb) **Multi-Robot Demo (2–4 Ducks)** | 2×2 / 3×3 multi-duck rollout with 3 coordination modes & GIF export | Colab T4 |
+| [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/atlasmarkz/microduck-qwen/blob/main/notebooks/microduck-baseline.ipynb) **Official MicroDuck Baseline** | 10 official locomotion policies + keyboard teleoperation (no VLM weights) | CPU / GPU |
 
 ```bash
-pip install -e '.[vision-torch,simulation]' && python -m microduck_qwen.vision download
-bash scripts/record_demo_world.sh adapters/lang-v2 98107   # 录制单机演示
-python experiments/multi-duck-v1/run_benchmark.py          # 复现 58 轮多机基准
+# Install locally (Python 3.12 + CUDA; see docs/AGENT_TRAINING.md for full setup)
+pip install -e '.[vision-torch,simulation]'
+python -m microduck_qwen.vision download
+
+# Record single-robot demo or reproduce the 58-episode multi-robot benchmark
+bash scripts/record_demo_world.sh adapters/lang-v2 98107
+python experiments/multi-duck-v1/run_benchmark.py
+```
+
+## Citation
+
+```bibtex
+@misc{zhang2026microduckqwen,
+  author       = {Hechuan Zhang},
+  title        = {MicroDuck-Qwen: Deploying and Evaluating Language-Controlled Single- and Multi-Robot MicroDucks in MuJoCo},
+  year         = {2026},
+  howpublished = {\url{https://github.com/atlasmarkz/microduck-qwen}},
+  note         = {HKUST CSIT 6910 Independent Project, supervised by Prof. Yi R. (May) Fung}
+}
 ```
 
 ---
 
 <div align="center">
   <sub>
-    <a href="microduck_qwen/">源码</a> ·
+    <a href="microduck_qwen/">Source</a> ·
     <a href="notebooks/">Notebooks</a> ·
-    <a href="scripts/">脚本</a> ·
-    <a href="docs/AGENT_TRAINING.md">训练与环境说明</a> ·
-    <a href="experiments/">实验记录</a> ·
+    <a href="scripts/">Scripts</a> ·
+    <a href="docs/AGENT_TRAINING.md">Training Docs</a> ·
+    <a href="experiments/">Experiments</a> ·
     <a href="LICENSE">MIT License</a> ·
     <a href="THIRD_PARTY_NOTICES.md">Third-Party Notices</a>
   </sub>
