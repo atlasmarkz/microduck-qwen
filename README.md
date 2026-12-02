@@ -15,8 +15,6 @@ Qwen3-VL-4B 看图选技能 · 几何执行器建图规划 · 官方 50 Hz 步�
   <a href="https://huggingface.co/atlasmarkz/microduck-skill-agent">公开模型权重</a>
 </p>
 
-## 实跑演示
-
 ### 单机跨房间找球并返回（seed 98107，5× 播放）
 
 <p align="center">
