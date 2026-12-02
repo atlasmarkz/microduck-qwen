@@ -38,11 +38,11 @@ Hechuan Zhang &nbsp;·&nbsp; Supervised by Prof. Yi R. (May) Fung<br />
 <p align="center">
   <img src="assets/studio-2duck-demo.gif" width="49%" alt="Two-MicroDuck cooperative search in 2x2 studio rooms (seed 98107)" />
   &nbsp;
-  <img src="assets/multi-duck-4ducks-demo.gif" width="49%" alt="Four-MicroDuck cooperative search in 3x3 rooms (seed 98107)" />
+  <img src="assets/studio-4duck-demo.gif" width="49%" alt="Four-MicroDuck cooperative search in 3x3 studio rooms (seed 98107)" />
 </p>
 
 <p align="left">
-  <sub><b>Figure 2.</b> Live multi-MicroDuck GPU rollouts on seed <code>98107</code> with independent 50 Hz gait controllers sharing one 4-bit <code>Qwen3-VL-4B (lang-v2)</code> planner. <b>Left (2 robots, 2×2 studio scene, same starting room):</b> full team return in 66.0 s (vs. 116.4 s single-robot), 24.4 cm reach, 14.3 cm return error, 0 room overlaps, 0 inter-robot contacts (<a href="assets/studio-2duck-demo.mp4">HD 720p MP4</a>). <b>Right (4 robots, 3×3 rooms):</b> full return in 46.6 s across 5 explored rooms, 0 overlaps, 0 contacts.</sub>
+  <sub><b>Figure 2.</b> Live multi-MicroDuck GPU rollouts on seed <code>98107</code> with independent 50 Hz gait controllers sharing one 4-bit <code>Qwen3-VL-4B (lang-v2)</code> planner. <b>Left (2 robots, 2×2 studio scene, same starting room):</b> full team return in 66.0 s (vs. 116.4 s single-robot), 24.4 cm reach, 14.3 cm return error, 0 overlaps, 0 contacts (<a href="assets/studio-2duck-demo.mp4">HD 720p MP4</a>). <b>Right (4 robots, 3×3 studio scene, 9 rooms):</b> full return in 72.0 s across 5 explored rooms (28.4 cm reach, 14.9 cm return error, 0 overlaps, 0 contacts; <a href="assets/studio-4duck-demo.mp4">HD 720p MP4</a>).</sub>
 </p>
 
 ## System Architecture
