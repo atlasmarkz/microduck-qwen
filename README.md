@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="assets/studio-single-demo.gif" width="100%" alt="Single-robot studio architectural cross-room navigation and return rollout on seed 98107" />
+<img src="assets/studio-single-demo.webp" width="100%" alt="Single-robot studio architectural cross-room navigation and return rollout on seed 98107" />
 
 <p align="left">
   <sub><b>Figure 1.</b> Closed-loop cross-room search and return in MuJoCo (seed <code>98107</code>, 5× playback, visual-only architectural skin). Given a natural-language instruction, <code>Qwen3-VL-4B (lang-v2)</code> executes <code>explore → approach → return_home → done</code> in 116.4 s (24.6 cm target reach, 15.4 cm return error, zero contacts; <a href="assets/studio-single-demo.mp4">HD 720p MP4</a> · <a href="assets/microduck-navigation-demo.json">baseline event log</a>).</sub>
@@ -33,9 +33,9 @@
 ## Multi-Robot Cooperative Demonstrations
 
 <p align="center">
-  <img src="assets/studio-2duck-demo.gif" width="49%" alt="Two-MicroDuck cooperative search in 2x2 studio rooms (seed 98107)" />
+  <img src="assets/studio-2duck-demo.webp" width="49%" alt="Two-MicroDuck cooperative search in 2x2 studio rooms (seed 98107)" />
   &nbsp;
-  <img src="assets/studio-4duck-demo.gif" width="49%" alt="Four-MicroDuck cooperative search in 3x3 studio rooms (seed 98107)" />
+  <img src="assets/studio-4duck-demo.webp" width="49%" alt="Four-MicroDuck cooperative search in 3x3 studio rooms (seed 98107)" />
 </p>
 
 <p align="left">
