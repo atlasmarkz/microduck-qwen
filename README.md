@@ -21,10 +21,10 @@ Hechuan Zhang &nbsp;·&nbsp; Supervised by Prof. Yi R. (May) Fung<br />
 
 <br />
 
-<img src="assets/microduck-navigation-demo.gif" width="100%" alt="Single-robot closed-loop cross-room navigation and return rollout on seed 98107" />
+<img src="assets/studio-single-demo.gif" width="100%" alt="Single-robot studio architectural cross-room navigation and return rollout on seed 98107" />
 
 <p align="left">
-  <sub><b>Figure 1.</b> Closed-loop cross-room search and return in MuJoCo (seed <code>98107</code>, 5× playback). Given a natural-language instruction, <code>Qwen3-VL-4B (lang-v2)</code> executes <code>explore → approach → return_home → done</code> in 114.5 s, finishing 8.1 cm from the starting pose with zero contacts (<a href="assets/microduck-navigation-demo.json">event log</a>).</sub>
+  <sub><b>Figure 1.</b> Closed-loop cross-room search and return in MuJoCo (seed <code>98107</code>, 5× playback, visual-only architectural skin). Given a natural-language instruction, <code>Qwen3-VL-4B (lang-v2)</code> executes <code>explore → approach → return_home → done</code> in 116.4 s (24.6 cm target reach, 15.4 cm return error, zero contacts; <a href="assets/studio-single-demo.mp4">HD 720p MP4</a> · <a href="assets/microduck-navigation-demo.json">baseline event log</a>).</sub>
 </p>
 
 </div>
@@ -36,13 +36,13 @@ Hechuan Zhang &nbsp;·&nbsp; Supervised by Prof. Yi R. (May) Fung<br />
 ## Multi-Robot Cooperative Demonstrations
 
 <p align="center">
-  <img src="assets/multi-duck-2ducks-demo.gif" width="49%" alt="Two-MicroDuck cooperative search in 2x2 rooms (seed 98107)" />
+  <img src="assets/studio-2duck-demo.gif" width="49%" alt="Two-MicroDuck cooperative search in 2x2 studio rooms (seed 98107)" />
   &nbsp;
   <img src="assets/multi-duck-4ducks-demo.gif" width="49%" alt="Four-MicroDuck cooperative search in 3x3 rooms (seed 98107)" />
 </p>
 
 <p align="left">
-  <sub><b>Figure 2.</b> Live multi-MicroDuck GPU rollouts on seed <code>98107</code> with independent 50 Hz gait controllers sharing one 4-bit <code>Qwen3-VL-4B (lang-v2)</code> planner. <b>Left (2 robots, 2×2 rooms):</b> first target sighting at 2.2 s and full team return in 40.6 s (vs. 114.5 s single-robot), 0 room overlaps, 0 inter-robot contacts. <b>Right (4 robots, 3×3 rooms):</b> full return in 46.6 s across 5 explored rooms, 0 overlaps, 0 contacts.</sub>
+  <sub><b>Figure 2.</b> Live multi-MicroDuck GPU rollouts on seed <code>98107</code> with independent 50 Hz gait controllers sharing one 4-bit <code>Qwen3-VL-4B (lang-v2)</code> planner. <b>Left (2 robots, 2×2 studio scene, same starting room):</b> full team return in 66.0 s (vs. 116.4 s single-robot), 24.4 cm reach, 14.3 cm return error, 0 room overlaps, 0 inter-robot contacts (<a href="assets/studio-2duck-demo.mp4">HD 720p MP4</a>). <b>Right (4 robots, 3×3 rooms):</b> full return in 46.6 s across 5 explored rooms, 0 overlaps, 0 contacts.</sub>
 </p>
 
 ## System Architecture
