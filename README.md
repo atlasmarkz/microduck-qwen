@@ -4,10 +4,7 @@
 
 # MicroDuck-Qwen
 
-### Deploying and Evaluating Language-Controlled Single- and Multi-Robot MicroDucks in MuJoCo
-
-Hechuan Zhang &nbsp;·&nbsp; Supervised by Prof. Yi R. (May) Fung<br />
-<sub>The Hong Kong University of Science and Technology (HKUST) · CSIT 6910 Independent Project</sub>
+### Language-Controlled Single- and Multi-Robot MicroDuck Navigation in MuJoCo
 
 <br />
 
@@ -106,18 +103,6 @@ python -m microduck_qwen.vision download
 # Record single-robot demo or reproduce the 58-episode multi-robot benchmark
 bash scripts/record_demo_world.sh adapters/lang-v2 98107
 python experiments/multi-duck-v1/run_benchmark.py
-```
-
-## Citation
-
-```bibtex
-@misc{zhang2026microduckqwen,
-  author       = {Hechuan Zhang},
-  title        = {MicroDuck-Qwen: Deploying and Evaluating Language-Controlled Single- and Multi-Robot MicroDucks in MuJoCo},
-  year         = {2026},
-  howpublished = {\url{https://github.com/atlasmarkz/microduck-qwen}},
-  note         = {HKUST CSIT 6910 Independent Project, supervised by Prof. Yi R. (May) Fung}
-}
 ```
 
 ---
