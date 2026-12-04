@@ -61,20 +61,26 @@ def holm(pvalues):
     return adjusted
 
 
+def rate(records, key="success"):
+    k = sum(bool(r.get(key)) for r in records)
+    return (k, len(records), *wilson(k, len(records)))
+
+
 def arm_rows(records):
-    nav = [r for r in records if r.get("valid") and r["kind"] != "move"]
-    out = {"tasks": sum(1 for r in records if r.get("valid")), "nav_tasks": len(nav)}
-    k = sum(r["success"] for r in records if r.get("valid"))
-    out["SR"] = (k, out["tasks"], *wilson(k, out["tasks"]))
-    for family in FAMILIES:
-        fam = [r for r in records if r.get("valid") and r["kind"] == family]
-        k = sum(r["success"] for r in fam)
-        out[f"SR_{family}"] = (k, len(fam), *wilson(k, len(fam)))
-    for key in ("strict_success", "collision_free_success"):
-        k = sum(bool(r.get(key)) for r in nav)
-        out[key] = (k, len(nav), *wilson(k, len(nav)))
-    for key in ("spl", "soft_spl", "dtg_m", "path_m", "contacts", "vlm_calls", "vlm_latency_s", "sim_s"):
-        out[key] = bootstrap(nav, key)
+    """AMENDMENT-1 groups: objectnav (d* >= 1 m), instance_approach (d* < 1 m), move."""
+    valid = [r for r in records if r.get("valid")]
+    objectnav = [r for r in valid if r.get("group") == "objectnav"]
+    instance = [r for r in valid if r.get("group") == "instance_approach"]
+    moves = [r for r in valid if r.get("group") == "move"]
+    out = {"SR": rate(valid), "SR_objectnav": rate(objectnav), "SR_instance": rate(instance), "SR_move": rate(moves),
+           "SR_objectnav_return": rate([r for r in objectnav if r["kind"] == "find_return"]),
+           "SR_objectnav_find": rate([r for r in objectnav if r["kind"] == "find"]),
+           "strict_objectnav": rate(objectnav, "strict_success"),
+           "collision_free": rate(valid, "collision_free_success")}
+    for key in ("spl", "soft_spl", "dtg_m"):
+        out[key] = bootstrap(objectnav, key)
+    for key in ("path_m", "contacts", "vlm_calls", "vlm_latency_s", "sim_s"):
+        out[key] = bootstrap(valid, key)
     return out
 
 
@@ -90,15 +96,19 @@ def fmt_mean(cell, digits=3):
 
 def table(arms, title):
     lines = [f"### {title}", "",
-             "| Arm | SR (all) | SR find+return | SR find | SR move | SPL | SoftSPL | DTG (m) | Strict-reach SR | "
-             "Collision-free SR | Contacts/ep | VLM calls/ep |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "ObjectNav columns: episodes with d* ≥ 1 m (AMENDMENT-1). SR cells: k/n (%, Wilson 95%); means: [bootstrap "
+             "95% over layouts].", "",
+             "| Arm | SR (all) | ObjectNav SR | ObjectNav SR (find+return) | ObjectNav SR (find) | SPL | SoftSPL | DTG (m) | "
+             "Strict-reach SR (ObjectNav eps) | Instance-approach SR | Move SR | Collision-free SR | Contacts/ep | "
+             "VLM calls/ep | Sim s/ep |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for name, rows in arms.items():
-        lines.append(f"| {name} | {fmt_rate(rows['SR'])} | {fmt_rate(rows['SR_find_return'])} | {fmt_rate(rows['SR_find'])} | "
-                     f"{fmt_rate(rows['SR_move'])} | {fmt_mean(rows['spl'])} | {fmt_mean(rows['soft_spl'])} | "
-                     f"{fmt_mean(rows['dtg_m'], 2)} | {fmt_rate(rows['strict_success'])} | "
-                     f"{fmt_rate(rows['collision_free_success'])} | {fmt_mean(rows['contacts'], 1)} | "
-                     f"{fmt_mean(rows['vlm_calls'], 2)} |")
+        lines.append(f"| {name} | {fmt_rate(rows['SR'])} | {fmt_rate(rows['SR_objectnav'])} | "
+                     f"{fmt_rate(rows['SR_objectnav_return'])} | {fmt_rate(rows['SR_objectnav_find'])} | "
+                     f"{fmt_mean(rows['spl'])} | {fmt_mean(rows['soft_spl'])} | {fmt_mean(rows['dtg_m'], 2)} | "
+                     f"{fmt_rate(rows['strict_objectnav'])} | {fmt_rate(rows['SR_instance'])} | {fmt_rate(rows['SR_move'])} | "
+                     f"{fmt_rate(rows['collision_free'])} | {fmt_mean(rows['contacts'], 1)} | "
+                     f"{fmt_mean(rows['vlm_calls'], 2)} | {fmt_mean(rows['sim_s'], 1)} |")
     return lines
 
 

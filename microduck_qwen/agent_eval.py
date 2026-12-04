@@ -103,8 +103,11 @@ def main():
     parser.add_argument("--max-steps", type=int, default=40, help="--primitive-only: decisions per task")
     parser.add_argument("--scripted", action="store_true",
                         help="baseline B1 of experiments/benchmark-v1: scripted skill sequence, same harness, no VLM (needs --free-run)")
+    parser.add_argument("--skip-image-hashes", action="store_true",
+                        help="check split files, leakage and rows but not each training image's hash (Colab runtime "
+                             "without the image files); recorded in report.json")
     args = parser.parse_args()
-    manifest, splits = load_splits(args.data)
+    manifest, splits = load_splits(args.data, check_images=not args.skip_image_hashes)
     if not 1 <= args.rollout_seeds <= 50:
         parser.error("--rollout-seeds must be 1..50")
     rollout_seeds = [args.seed + k for k in range(args.rollout_seeds)]
@@ -128,7 +131,7 @@ def main():
     else:
         planner = AgentPlanner(args.adapter)
     report = {"mode": "independent_actor_rollout" if args.rollout else "offline_action_exact_match",
-              "adapter": planner.adapter, "split": args.split, "phrase_variant": args.phrase_variant, "recovery": os.environ.get("MICRODUCK_RECOVERY", "1") != "0", "legality": os.environ.get("MICRODUCK_LEGALITY", "0") != "0", "termination": os.environ.get("MICRODUCK_TERMINATION", "0") != "0", "map_escape": os.environ.get("MICRODUCK_MAP_ESCAPE", "0") != "0", "primitive_only": args.primitive_only, "free_run": args.free_run, "max_steps": args.max_steps if args.primitive_only else None, "dataset_manifest_sha256": digest(args.data / "manifest.json"),
+              "adapter": planner.adapter, "split": args.split, "phrase_variant": args.phrase_variant, "recovery": os.environ.get("MICRODUCK_RECOVERY", "1") != "0", "legality": os.environ.get("MICRODUCK_LEGALITY", "0") != "0", "termination": os.environ.get("MICRODUCK_TERMINATION", "0") != "0", "map_escape": os.environ.get("MICRODUCK_MAP_ESCAPE", "0") != "0", "primitive_only": args.primitive_only, "free_run": args.free_run, "max_steps": args.max_steps if args.primitive_only else None, "dataset_manifest_sha256": digest(args.data / "manifest.json"), "image_hashes_checked": not args.skip_image_hashes, "scripted": args.scripted,
               "results": [], "correct": 0, "total": 0,
               "note": "Development pilot. Rollout teacher is scorer AFTER execution, never a semantic intervention."}
     def save():

@@ -71,7 +71,9 @@ def model_rows(rows, directory):
     ]} for row in rows]
 
 
-def load_splits(directory):
+def load_splits(directory, check_images=True):
+    """Validated splits. check_images=False skips only the per-image file hashes (the split files' hashes, leakage and
+    row checks still run); used where the 1.8 GB of training images are not available (a Colab evaluation runtime)."""
     directory = Path(directory).resolve()
     manifest = json.loads((directory / "manifest.json").read_text())
     if manifest.get("format") != "simulation_agent_v1" or manifest.get("status") != "completed":
@@ -92,7 +94,7 @@ def load_splits(directory):
         images |= hashes
         for row in rows:
             image = (directory / row["image"]).resolve()
-            if not image.is_relative_to(directory) or digest(image) != row["image_sha256"]:
+            if not image.is_relative_to(directory) or (check_images and digest(image) != row["image_sha256"]):
                 raise ValueError("image path/hash invalid")
             if row["split"] != split or row["id"] in ids or not row["verified"]:
                 raise ValueError("split/id/verification invalid")

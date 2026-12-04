@@ -26,6 +26,7 @@ RETURN_SUCCESS_M = 0.2        # habitat SuccessMeasurementConfig default (PointN
 STRICT_REACH_M = 0.375        # the project's earlier bound to the ball centre, reported alongside
 RESAMPLE_M = 0.05             # path length: keep a point only after this much displacement (gait sway)
 FALL_Z_M = 0.07               # trunk height below this = fallen (standing trunk ~0.116 m)
+OBJECTNAV_MIN_DSTAR_M = 1.0   # AMENDMENT-1: habitat pointnav_generator closest_dist_limit; shorter = instance approach
 DECLARE = ("return_home", "done", "stop")
 TERMINALS = ("done", "stop")
 SQRT2 = math.sqrt(2.0)
@@ -203,7 +204,9 @@ def score_episode(episode, scene, home, smap, states, first_truth=None):
         lateral = abs(-dx * math.sin(s0[2]) + dy * math.cos(s0[2]))
         ok = terminal is not None and not fallen and abs(along - need["move"]["distance_m"]) <= MOVE_TOLERANCE_M \
             and lateral < MOVE_LATERAL_M
-        return {**out, "success": bool(ok), "move_along_m": round(along, 3), "move_lateral_m": round(lateral, 3)}
+        return {**out, "group": "move", "success": bool(ok),
+                "collision_free_success": bool(ok and out["contacts"] == 0), "move_along_m": round(along, 3),
+                "move_lateral_m": round(lateral, 3)}
 
     targets = target_positions(need, scene, first_truth)
     if not targets:
@@ -236,22 +239,29 @@ def score_episode(episode, scene, home, smap, states, first_truth=None):
         home_field = smap.field(("home", home_cell), [home_cell])
         return_error = smap.distance(home_field, final[0], final[1])
         returned = terminal == "done" and return_error <= RETURN_SUCCESS_M
-        success = found and returned and not fallen
-        strict_success = strict and returned and not fallen
+        ended = returned
         l_star = 2 * d_star
     else:
         return_error, returned = None, None
-        success = found and terminal is not None and not fallen
-        strict_success = strict and terminal is not None and not fallen
+        ended = terminal is not None
         l_star = d_star
-    length = out["path_m"]
-    spl = (l_star / max(length, l_star)) if success and l_star > 0 else 0.0
-    soft = max(0.0, 1.0 - dtg / d_star) * d_star / max(l_find, d_star) if d_star > 0 else 0.0
-    return {**out, "success": bool(success), "find_success": bool(found), "return_success": returned,
+    strict_success = strict and ended and not fallen
+    # Amendment 1: habitat's episode filter (closest_dist_limit = 1 m) decides which episodes are ObjectNav episodes.
+    objectnav = d_star >= OBJECTNAV_MIN_DSTAR_M
+    if objectnav:
+        success = found and ended and not fallen
+        length = out["path_m"]
+        spl = l_star / max(length, l_star) if success else 0.0
+        soft = max(0.0, 1.0 - dtg / d_star) * d_star / max(l_find, d_star)
+        nav = {"spl": round(spl, 4), "soft_spl": round(soft, 4), "dtg_m": round(dtg, 3)}
+    else:
+        success = strict_success
+        nav = {"spl": None, "soft_spl": None, "dtg_m": None}
+    return {**out, "group": "objectnav" if objectnav else "instance_approach", **nav,
+            "success": bool(success), "find_success": bool(found), "return_success": returned,
             "strict_success": bool(strict_success), "collision_free_success": bool(success and out["contacts"] == 0),
-            "spl": round(spl, 4), "soft_spl": round(soft, 4), "dtg_m": round(dtg, 3),
-            "d_star_m": round(d_star, 3), "l_star_m": round(l_star, 3), "l_find_m": round(l_find, 3),
-            "return_error_m": None if return_error is None else round(return_error, 3),
+            "viewpoint_dtg_m": round(dtg, 3), "d_star_m": round(d_star, 3), "l_star_m": round(l_star, 3),
+            "l_find_m": round(l_find, 3), "return_error_m": None if return_error is None else round(return_error, 3),
             "viewpoints": len(views), "targets": [[round(x, 3), round(y, 3)] for x, y in targets]}
 
 

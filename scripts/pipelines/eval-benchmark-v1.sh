@@ -12,6 +12,7 @@ repeat=${1:?usage: eval-benchmark-v1.sh REPEAT [ARM ...]}; shift
 arms=("$@"); [ ${#arms[@]} -eq 0 ] && arms=(b1 b2 frozen rules lora lora-rules)
 PY=${PY:-.venv/Scripts/python}
 PORT=${PORT:-7931}
+EXTRA=${EXTRA:-}   # Colab: EXTRA=--skip-image-hashes (the runtime has the split files, not the 1.8 GB of images)
 root="runs/bench-v1/rep$repeat"
 mkdir -p "$root"
 
@@ -52,7 +53,7 @@ for arm in "${arms[@]}"; do
     if [ -d "$out" ]; then mv "$out" "$out-partial-$(date +%s)"; fi
     "$PY" -X utf8 -u -m microduck_qwen.agent_eval --data data/lang-v2 "${options[@]}" \
       --output "$out" --rollout --scene-mix world --world-level 2 --seed "$seed" \
-      --rollout-seeds 8 --task-ids 3 4 --explore-tasks 3 --port "$PORT" && touch "$out/DONE"
+      --rollout-seeds 8 --task-ids 3 4 --explore-tasks 3 --port "$PORT" $EXTRA && touch "$out/DONE"
   done
 done
 echo "BENCHMARK-V1 REPEAT $repeat DONE: ${arms[*]}"
