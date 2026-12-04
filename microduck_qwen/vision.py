@@ -12,6 +12,7 @@ from datetime import datetime
 import json
 import math
 import os
+import sys
 from pathlib import Path
 import random
 import time
@@ -383,7 +384,7 @@ def main():
     args = parser.parse_args()
     if args.command == "download":
         from huggingface_hub import snapshot_download
-        if os.name == "nt":
+        if sys.platform != "darwin":  # PyTorch weights on Windows and Linux; MLX weights on macOS
             from .vision_torch import MODEL as torch_model, REVISION as torch_revision
 
             print(snapshot_download(torch_model, revision=torch_revision, cache_dir=ROOT / ".cache/vlm-torch-hub",

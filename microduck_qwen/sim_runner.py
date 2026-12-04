@@ -32,11 +32,13 @@ def start_scene(case_directory, seed, occlusion, port, collect_gt=False, clutter
         log = log_path.open("w")
         process = subprocess.Popen(
             [
-                sys.executable if os.name == "nt" else str(ROOT / ".venv/bin/python"),
+                # macOS keeps the upstream-viewer backend; Windows and Linux (Colab) run the native ONNX + BAM backend
+                # with the current interpreter, so every evaluation platform simulates the same way.
+                str(ROOT / ".venv/bin/python") if sys.platform == "darwin" else sys.executable,
                 "-X", "utf8",
                 "-u",
                 "-m",
-                "microduck_qwen.sim_native" if os.name == "nt" else "microduck_qwen.sim",
+                "microduck_qwen.sim" if sys.platform == "darwin" else "microduck_qwen.sim_native",
                 "--vision",
                 "--seed",
                 str(seed),
