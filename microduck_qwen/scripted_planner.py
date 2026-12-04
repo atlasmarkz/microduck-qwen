@@ -7,7 +7,11 @@ It runs the skill sequence the task definition implies, one skill per decision, 
   * "move forward/back N cm": move -> done
 The target colour is read from the task definition (it is what the instruction names), so B1 measures the harness with
 perfect language understanding and no adaptive decisions: what the VLM adds or loses relative to plain rules.
+The per-episode state (plan, current candidates) is thread-local, so layouts evaluated in parallel threads
+(`agent_eval --parallel`) each keep their own episode.
 """
+
+import threading
 
 
 class ScriptedPlanner:
@@ -15,13 +19,21 @@ class ScriptedPlanner:
     model_name = "scripted-B1"
 
     def __init__(self):
-        self.plan, self.candidates = [], []
+        self._state = threading.local()
+
+    @property
+    def plan(self):
+        return getattr(self._state, "plan", [])
+
+    @property
+    def candidates(self):
+        return getattr(self._state, "candidates", [])
 
     def begin(self, specs):
-        self.plan = [dict(spec) for spec in specs]
+        self._state.plan = [dict(spec) for spec in specs]
 
     def observe(self, candidates):
-        self.candidates = candidates or []
+        self._state.candidates = candidates or []
 
     def _action(self, spec):
         if "teacher_nearest" in spec or "teacher_color" in spec:

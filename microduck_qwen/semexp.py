@@ -338,9 +338,10 @@ def load_policy(path):
 
 
 def evaluate(policy_path, seeds, count, greedy=True, baseline=None):
-    """2-D success rate within MAX_GLOBAL global steps (sanity check only; benchmark numbers come from MuJoCo)."""
+    """2-D sanity check only (benchmark numbers come from MuJoCo): success within MAX_GLOBAL global steps and the
+    mean number of global steps to the first sighting (failures count as MAX_GLOBAL)."""
     net = load_policy(policy_path) if policy_path else None
-    seen, done, seed = 0, 0, seeds
+    seen, done, seed, steps = 0, 0, seeds, []
     rng = random.Random(0)
     while done < count:
         if World(seed).colour is None:
@@ -354,9 +355,10 @@ def evaluate(policy_path, seeds, count, greedy=True, baseline=None):
             if finished:
                 break
         seen += e.agent.seen
+        steps.append(e.steps if e.agent.seen else MAX_GLOBAL)
         done += 1
         seed += 1
-    return seen / count
+    return {"seen_rate": seen / count, "mean_global_steps": round(sum(steps) / len(steps), 2)}
 
 
 def main():
@@ -375,7 +377,7 @@ def main():
         train(args.out, args.updates, args.envs)
     else:
         print(json.dumps({"policy": str(args.policy) if args.policy else "random goals",
-                          "seen_rate": evaluate(args.policy, args.seeds, args.count)}))
+                          **evaluate(args.policy, args.seeds, args.count)}))
 
 
 if __name__ == "__main__":
