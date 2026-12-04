@@ -5,6 +5,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import sys
 import time
 
 from . import ROOT
@@ -77,7 +78,7 @@ def adapter_metadata(path):
 
 class AgentPlanner:
     def __new__(cls, adapter=None):
-        if os.name == "nt":
+        if sys.platform != "darwin":  # MLX is macOS-only; Windows and Linux (Colab) use the PyTorch planner
             from .vision_torch import TorchAgentPlanner
             return TorchAgentPlanner(adapter)
         return super().__new__(cls)
