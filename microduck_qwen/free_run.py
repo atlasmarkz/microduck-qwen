@@ -23,6 +23,8 @@ def free_episode(directory, info, instruction, specs, planner, max_steps=MAX_STE
               "mode": "free_run", "max_steps": max_steps}
     executor = SkillExecutor(info, directory)
     completed = []
+    if hasattr(planner, "begin"):  # scripted baseline B1 only; the VLM planners have no such hook
+        planner.begin(specs)
     contact_start = request(info["port"], "collection_stats")["steps_with_scene_contact"]
     try:
         # Restore the task start exactly as the other evaluations do; not part of the model's episode.
@@ -41,6 +43,8 @@ def free_episode(directory, info, instruction, specs, planner, max_steps=MAX_STE
                 (directory / "step-000-truth.json").write_text(json.dumps({"ground_truth": gt}, indent=2) + "\n")
             state = executor.healthy()
             memory = memory_state(info, state, completed)
+            if hasattr(planner, "observe"):  # scripted baseline B1 only
+                planner.observe(candidates)
             prediction = planner.predict(instruction, image, memory)
             step = {"memory": memory, "prediction": prediction, "sim_time": state["sim_time"],
                     "decided_sim_time": executor.observer.read()["sim_time"]}

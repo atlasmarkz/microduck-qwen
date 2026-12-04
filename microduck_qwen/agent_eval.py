@@ -101,6 +101,8 @@ def main():
     parser.add_argument("--free-run", action="store_true",
                         help="run the deployed loop to its natural end instead of cutting at the first deviation from the teacher (free_run.py)")
     parser.add_argument("--max-steps", type=int, default=40, help="--primitive-only: decisions per task")
+    parser.add_argument("--scripted", action="store_true",
+                        help="baseline B1 of experiments/benchmark-v1: scripted skill sequence, same harness, no VLM (needs --free-run)")
     args = parser.parse_args()
     manifest, splits = load_splits(args.data)
     if not 1 <= args.rollout_seeds <= 50:
@@ -118,7 +120,13 @@ def main():
         parser.error("--primitive-only is a frozen-model rollout: needs --rollout and no --adapter")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    planner = AgentPlanner(args.adapter)
+    if args.scripted and (not args.free_run or args.adapter):
+        parser.error("--scripted needs --free-run and no --adapter")
+    if args.scripted:
+        from .scripted_planner import ScriptedPlanner
+        planner = ScriptedPlanner()
+    else:
+        planner = AgentPlanner(args.adapter)
     report = {"mode": "independent_actor_rollout" if args.rollout else "offline_action_exact_match",
               "adapter": planner.adapter, "split": args.split, "phrase_variant": args.phrase_variant, "recovery": os.environ.get("MICRODUCK_RECOVERY", "1") != "0", "legality": os.environ.get("MICRODUCK_LEGALITY", "0") != "0", "termination": os.environ.get("MICRODUCK_TERMINATION", "0") != "0", "map_escape": os.environ.get("MICRODUCK_MAP_ESCAPE", "0") != "0", "primitive_only": args.primitive_only, "free_run": args.free_run, "max_steps": args.max_steps if args.primitive_only else None, "dataset_manifest_sha256": digest(args.data / "manifest.json"),
               "results": [], "correct": 0, "total": 0,
