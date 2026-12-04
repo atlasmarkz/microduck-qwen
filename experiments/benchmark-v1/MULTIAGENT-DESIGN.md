@@ -37,6 +37,11 @@ user one by one; "default" marks technical choices proposed here and open to cha
 | VLFM | Yokoyama et al. 2024 (HM3D-M³) | shared | value-map frontier choice, Qwen as the scorer in place of BLIP-2, independent decisions |
 
 Dropped: EGO-Swarm (an aerial swarm trajectory planner, not a goal-allocation method).
+Planner (agreed 2026-12-04): every duck in every arm uses the frozen Qwen3-VL-4B with the termination rules (no LoRA).
+As in the related work (Co-NavGPT, MCoCoNav, DM³-Nav, HM3D-M³ all keep one frozen, training-free VLM fixed across the
+compared methods), the model is held constant and only coordination varies; whether fine-tuning helps is answered by
+the single-agent study, not repeated here.
+
 All arms share the walker, perception (RGB ball proposals + depth map), navigator, clearance guard, approach skill and
 the declaration rule; they differ only in how exploration goals are chosen and what is shared. Each is an adaptation to
 this setting, documented per arm with what was kept and what was changed from the paper.
