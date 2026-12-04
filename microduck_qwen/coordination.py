@@ -415,7 +415,7 @@ class VLFM(Coordinator):
         return best[1] if best else {}
 
 
-SEMEXP_POLICY = "experiments/benchmark-v1/semexp-v1/policy.pt"
+SEMEXP_POLICY = "experiments/benchmark-v1/semexp-v2/policy.pt"
 
 
 class MultiSemExp(Coordinator):
@@ -423,7 +423,8 @@ class MultiSemExp(Coordinator):
     (semexp.py, trained on 2-D renditions of the training seeds, frozen) on the team's shared map with its own position
     and trajectory channels; the long-term goal it outputs is reached through the reachable frontier nearest to it
     (SemExp's local planner heads for the goal with unknown space treated as free; this harness explores through
-    reachable frontiers)."""
+    reachable frontiers). Goals are sampled from the policy, as SemExp does at test time (a greedy argmax loops on the
+    same goal), from a generator seeded with the episode seed, under the coordinator lock."""
 
     name = "multi_semexp"
     shares_map = True
@@ -433,7 +434,9 @@ class MultiSemExp(Coordinator):
     def __init__(self, ducks, seed=0, **kwargs):
         super().__init__(ducks, seed, **kwargs)
         import numpy as np
+        import torch
         self.trajectories = {d: np.zeros((144, 144), dtype=bool) for d in range(ducks)}
+        self.generator = torch.Generator().manual_seed(int(seed))
 
     @classmethod
     def net(cls):
@@ -471,10 +474,15 @@ class MultiSemExp(Coordinator):
         return np.stack([pool(window == OCCUPIED), pool(window != UNKNOWN), pool(here), pool(trajectory)])
 
     def frontier_targets(self, duck, position, mapper, avoid, inflate_m):
-        from .semexp import act, goal_xy
+        from .semexp import goal_xy
 
         field = geodesic_field(mapper, position, inflate_m)
-        action = act(self.net(), self.observation(duck, position, mapper), "cpu", greedy=True)[0]
+        import torch
+        obs = torch.as_tensor(self.observation(duck, position, mapper)[None])
+        with torch.no_grad():
+            logits = self.net()(obs)[0, :-1]
+        with self.lock:
+            action = int(torch.multinomial(torch.softmax(logits, 0), 1, generator=self.generator))
         goal = goal_xy(action)
         clusters = reachable_clusters(mapper, field, avoid)
         with self.lock:

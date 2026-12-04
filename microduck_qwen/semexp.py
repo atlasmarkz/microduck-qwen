@@ -249,16 +249,12 @@ def act(net, obs, device, greedy=False):
         return int(action), float(dist.log_prob(action)), float(value)
 
 
-def train(out, updates=600, envs=8, horizon=8, seed=0, lr=2.5e-4):
-    """PPO (clip 0.2, GAE 0.95, gamma 0.99) over global steps; layouts drawn from the training seeds."""
-    import torch
+REWARD_SCALE = 0.2   # metres of geodesic progress -> reward units (keeps returns near 1 for the value head)
 
-    out.mkdir(parents=True, exist_ok=True)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    torch.manual_seed(seed)
+
+def _worker(conn, seed):
+    """One environment process: receives an action (or None to reset), sends (obs, reward, done, info)."""
     rng = random.Random(seed)
-    net = policy_network().to(device)
-    opt = torch.optim.Adam(net.parameters(), lr=lr)
 
     def new_episode():
         while True:
@@ -269,63 +265,137 @@ def train(out, updates=600, envs=8, horizon=8, seed=0, lr=2.5e-4):
             except ValueError:
                 continue
 
-    episodes = [new_episode() for _ in range(envs)]
-    obs = [observation(e.agent) for e in episodes]
-    log, finished, started = [], [], time.time()
-    for update in range(updates):
-        batch = []
-        for _ in range(horizon):
-            for k, e in enumerate(episodes):
-                a, lp, v = act(net, obs[k], device)
-                nobs, r, done = e.step(a)
-                batch.append((k, obs[k], a, lp, v, r, done))
-                if done:
-                    finished.append({"seen": e.agent.seen, "steps": e.steps})
-                    episodes[k] = new_episode()
-                    nobs = observation(episodes[k].agent)
-                obs[k] = nobs
-        # GAE per environment
-        advantages, returns = {}, {}
-        for k in range(envs):
-            items = [(i, b) for i, b in enumerate(batch) if b[0] == k]
-            _, _, last_v = act(net, obs[k], device)
-            gae, next_v = 0.0, last_v
-            for i, (_, _, _, _, v, r, done) in reversed(items):
-                next_v = 0.0 if done else next_v
-                delta = r + 0.99 * next_v - v
-                gae = delta + 0.99 * 0.95 * (0.0 if done else gae)
-                advantages[i], returns[i] = gae, gae + v
-                next_v = v
-        idx = list(range(len(batch)))
-        o = torch.as_tensor(np.stack([batch[i][1] for i in idx]), device=device)
-        a = torch.as_tensor([batch[i][2] for i in idx], device=device)
-        old_lp = torch.as_tensor([batch[i][3] for i in idx], device=device)
-        adv = torch.as_tensor([advantages[i] for i in idx], device=device, dtype=torch.float32)
-        ret = torch.as_tensor([returns[i] for i in idx], device=device, dtype=torch.float32)
-        adv = (adv - adv.mean()) / (adv.std() + 1e-8)
-        for _ in range(4):
-            out_ = net(o)
-            dist = torch.distributions.Categorical(logits=out_[:, :-1])
-            ratio = torch.exp(dist.log_prob(a) - old_lp)
-            loss = (-torch.min(ratio * adv, ratio.clamp(0.8, 1.2) * adv).mean()
-                    + 0.5 * (out_[:, -1] - ret).pow(2).mean() - 0.01 * dist.entropy().mean())
-            opt.zero_grad()
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(net.parameters(), 0.5)
-            opt.step()
-        if (update + 1) % 20 == 0:
-            recent = finished[-100:]
-            entry = {"update": update + 1, "episodes": len(finished), "seen_rate": round(sum(f["seen"] for f in recent) / max(len(recent), 1), 3),
-                     "mean_global_steps": round(sum(f["steps"] for f in recent) / max(len(recent), 1), 2), "minutes": round((time.time() - started) / 60, 1)}
-            log.append(entry)
-            print(json.dumps(entry), flush=True)
-            torch.save(net.state_dict(), out / "policy.pt")
-            (out / "training_log.json").write_text(json.dumps(log, indent=2))
-    torch.save(net.state_dict(), out / "policy.pt")
-    (out / "training_log.json").write_text(json.dumps(log, indent=2))
+    episode = new_episode()
+    conn.send((observation(episode.agent), 0.0, False, None))
+    while True:
+        action = conn.recv()
+        if action == "close":
+            return
+        obs, reward, done = episode.step(action)
+        info = None
+        if done:
+            info = {"seen": episode.agent.seen, "steps": episode.steps}
+            episode = new_episode()
+            obs = observation(episode.agent)
+        conn.send((obs, reward * REWARD_SCALE, done, info))
+
+
+def greedy_eval(net, device, seeds=125000, count=20):
+    """Development-set check during training (dev layouts only): mean global steps to the first sighting."""
+    import torch
+
+    net.eval()
+    steps, seen, seed, done = [], 0, seeds, 0
+    while done < count:
+        if World(seed).colour is None:
+            seed += 1
+            continue
+        e = Episode(seed)
+        obs = observation(e.agent)
+        while True:
+            obs, _, finished = e.step(act(net, obs, device, greedy=True)[0])
+            if finished:
+                break
+        seen += e.agent.seen
+        steps.append(e.steps if e.agent.seen else MAX_GLOBAL)
+        done += 1
+        seed += 1
+    net.train()
+    return {"dev_seen_rate": seen / count, "dev_mean_global_steps": round(sum(steps) / len(steps), 2)}
+
+
+def train(out, updates=1500, envs=32, horizon=8, seed=0, lr=2.5e-4, eval_every=100):
+    """PPO (clip 0.2, GAE 0.95, gamma 0.99, 4 epochs) over global steps, `envs` environment processes on layouts drawn
+    from the training seeds; every `eval_every` updates a greedy check on dev layouts keeps the best checkpoint."""
+    import multiprocessing as mp
+    import torch
+
+    out.mkdir(parents=True, exist_ok=True)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    torch.manual_seed(seed)
+    net = policy_network().to(device)
+    opt = torch.optim.Adam(net.parameters(), lr=lr)
+    ctx = mp.get_context("spawn")
+    pipes, procs = [], []
+    for k in range(envs):
+        parent, child = ctx.Pipe()
+        proc = ctx.Process(target=_worker, args=(child, seed * 1000 + k), daemon=True)
+        proc.start()
+        pipes.append(parent)
+        procs.append(proc)
+    obs = [p.recv()[0] for p in pipes]
+    log, finished, started, best = [], [], time.time(), None
+    try:
+        for update in range(updates):
+            traj = []  # per step: (obs batch, actions, logp, values, rewards, dones)
+            for _ in range(horizon):
+                with torch.no_grad():
+                    out_ = net(torch.as_tensor(np.stack(obs), device=device))
+                    dist = torch.distributions.Categorical(logits=out_[:, :-1])
+                    actions = dist.sample()
+                    logp, values = dist.log_prob(actions), out_[:, -1]
+                for p, a in zip(pipes, actions.tolist()):
+                    p.send(a)
+                results = [p.recv() for p in pipes]
+                traj.append((np.stack(obs), actions.cpu(), logp.cpu(), values.cpu(),
+                             torch.tensor([r[1] for r in results]), torch.tensor([float(r[2]) for r in results])))
+                finished += [r[3] for r in results if r[3] is not None]
+                obs = [r[0] for r in results]
+            with torch.no_grad():
+                last = net(torch.as_tensor(np.stack(obs), device=device))[:, -1].cpu()
+            adv = torch.zeros(horizon, envs)
+            gae, next_v = torch.zeros(envs), last
+            for t in reversed(range(horizon)):
+                _, _, _, v, r, d = traj[t]
+                delta = r + 0.99 * next_v * (1 - d) - v
+                gae = delta + 0.99 * 0.95 * (1 - d) * gae
+                adv[t], next_v = gae, v
+            ret = adv + torch.stack([t[3] for t in traj])
+            o = torch.as_tensor(np.concatenate([t[0] for t in traj]), device=device)
+            a = torch.cat([t[1] for t in traj]).to(device)
+            old = torch.cat([t[2] for t in traj]).to(device)
+            adv_f = adv.reshape(-1).to(device)
+            adv_f = (adv_f - adv_f.mean()) / (adv_f.std() + 1e-8)
+            ret_f = ret.reshape(-1).to(device)
+            for _ in range(4):
+                for idx in torch.randperm(len(a), device=device).split(64):
+                    out_ = net(o[idx])
+                    dist = torch.distributions.Categorical(logits=out_[:, :-1])
+                    ratio = torch.exp(dist.log_prob(a[idx]) - old[idx])
+                    loss = (-torch.min(ratio * adv_f[idx], ratio.clamp(0.8, 1.2) * adv_f[idx]).mean()
+                            + 0.5 * (out_[:, -1] - ret_f[idx]).pow(2).mean() - 0.01 * dist.entropy().mean())
+                    opt.zero_grad()
+                    loss.backward()
+                    torch.nn.utils.clip_grad_norm_(net.parameters(), 0.5)
+                    opt.step()
+            if (update + 1) % 20 == 0:
+                recent = finished[-200:]
+                entry = {"update": update + 1, "episodes": len(finished),
+                         "seen_rate": round(sum(f["seen"] for f in recent) / max(len(recent), 1), 3),
+                         "mean_global_steps": round(sum(f["steps"] for f in recent) / max(len(recent), 1), 2),
+                         "minutes": round((time.time() - started) / 60, 1)}
+                if (update + 1) % eval_every == 0:
+                    entry.update(greedy_eval(net, device))
+                    torch.save(net.state_dict(), out / f"policy-u{update + 1}.pt")
+                    score = (entry["dev_seen_rate"], -entry["dev_mean_global_steps"])
+                    if best is None or score > best[0]:
+                        best = (score, update + 1)
+                        torch.save(net.state_dict(), out / "policy.pt")
+                log.append(entry)
+                print(json.dumps(entry), flush=True)
+                (out / "training_log.json").write_text(json.dumps(log, indent=2))
+    finally:
+        for p in pipes:
+            try:
+                p.send("close")
+            except Exception:
+                pass
+        for proc in procs:
+            proc.join(timeout=5)
     (out / "README.md").write_text(
         "SemExp-style global policy for the Multi-SemExp baseline (microduck_qwen/semexp.py), PPO on 2-D renditions of "
-        f"training seeds {TRAIN_SEEDS[0]}-{TRAIN_SEEDS[1] - 1}; {updates} updates x {envs} envs x {horizon} global steps.\n")
+        f"training seeds {TRAIN_SEEDS[0]}-{TRAIN_SEEDS[1] - 1}; {updates} updates x {envs} envs x {horizon} global steps. "
+        f"policy.pt = best greedy dev check (update {best[1] if best else None}); training_log.json has the curve.\n")
     return net
 
 
@@ -366,8 +436,8 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     t = sub.add_parser("train")
     t.add_argument("--out", type=Path, required=True)
-    t.add_argument("--updates", type=int, default=600)
-    t.add_argument("--envs", type=int, default=8)
+    t.add_argument("--updates", type=int, default=1500)
+    t.add_argument("--envs", type=int, default=32)
     e = sub.add_parser("eval")
     e.add_argument("--policy", type=Path)
     e.add_argument("--seeds", type=int, default=125000)

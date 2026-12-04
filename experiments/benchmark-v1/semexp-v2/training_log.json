@@ -1,0 +1,557 @@
+[
+  {
+    "update": 20,
+    "episodes": 1088,
+    "seen_rate": 0.965,
+    "mean_global_steps": 4.67,
+    "minutes": 1.3
+  },
+  {
+    "update": 40,
+    "episodes": 2163,
+    "seen_rate": 0.965,
+    "mean_global_steps": 4.72,
+    "minutes": 2.5
+  },
+  {
+    "update": 60,
+    "episodes": 3228,
+    "seen_rate": 0.975,
+    "mean_global_steps": 5.11,
+    "minutes": 3.8
+  },
+  {
+    "update": 80,
+    "episodes": 4346,
+    "seen_rate": 0.945,
+    "mean_global_steps": 4.94,
+    "minutes": 5.0
+  },
+  {
+    "update": 100,
+    "episodes": 5581,
+    "seen_rate": 0.98,
+    "mean_global_steps": 4.42,
+    "minutes": 6.3,
+    "dev_seen_rate": 0.3,
+    "dev_mean_global_steps": 14.3
+  },
+  {
+    "update": 120,
+    "episodes": 6784,
+    "seen_rate": 0.98,
+    "mean_global_steps": 4.05,
+    "minutes": 7.7
+  },
+  {
+    "update": 140,
+    "episodes": 8020,
+    "seen_rate": 0.985,
+    "mean_global_steps": 3.84,
+    "minutes": 9.1
+  },
+  {
+    "update": 160,
+    "episodes": 9231,
+    "seen_rate": 0.985,
+    "mean_global_steps": 4.42,
+    "minutes": 10.4
+  },
+  {
+    "update": 180,
+    "episodes": 10423,
+    "seen_rate": 0.98,
+    "mean_global_steps": 4.39,
+    "minutes": 11.7
+  },
+  {
+    "update": 200,
+    "episodes": 11568,
+    "seen_rate": 0.985,
+    "mean_global_steps": 4.67,
+    "minutes": 12.9,
+    "dev_seen_rate": 0.6,
+    "dev_mean_global_steps": 9.0
+  },
+  {
+    "update": 220,
+    "episodes": 12807,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.46,
+    "minutes": 14.3
+  },
+  {
+    "update": 240,
+    "episodes": 14071,
+    "seen_rate": 0.98,
+    "mean_global_steps": 4.33,
+    "minutes": 15.6
+  },
+  {
+    "update": 260,
+    "episodes": 15373,
+    "seen_rate": 0.99,
+    "mean_global_steps": 4.04,
+    "minutes": 17.0
+  },
+  {
+    "update": 280,
+    "episodes": 16728,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.53,
+    "minutes": 18.3
+  },
+  {
+    "update": 300,
+    "episodes": 18055,
+    "seen_rate": 0.985,
+    "mean_global_steps": 4.2,
+    "minutes": 19.6,
+    "dev_seen_rate": 0.65,
+    "dev_mean_global_steps": 8.4
+  },
+  {
+    "update": 320,
+    "episodes": 19452,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.79,
+    "minutes": 21.1
+  },
+  {
+    "update": 340,
+    "episodes": 20819,
+    "seen_rate": 0.99,
+    "mean_global_steps": 3.42,
+    "minutes": 22.5
+  },
+  {
+    "update": 360,
+    "episodes": 22229,
+    "seen_rate": 1.0,
+    "mean_global_steps": 3.4,
+    "minutes": 23.8
+  },
+  {
+    "update": 380,
+    "episodes": 23711,
+    "seen_rate": 0.985,
+    "mean_global_steps": 3.46,
+    "minutes": 25.2
+  },
+  {
+    "update": 400,
+    "episodes": 25141,
+    "seen_rate": 1.0,
+    "mean_global_steps": 3.61,
+    "minutes": 26.5,
+    "dev_seen_rate": 0.75,
+    "dev_mean_global_steps": 6.5
+  },
+  {
+    "update": 420,
+    "episodes": 26656,
+    "seen_rate": 0.99,
+    "mean_global_steps": 3.27,
+    "minutes": 28.0
+  },
+  {
+    "update": 440,
+    "episodes": 28140,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.19,
+    "minutes": 29.3
+  },
+  {
+    "update": 460,
+    "episodes": 29584,
+    "seen_rate": 0.985,
+    "mean_global_steps": 3.86,
+    "minutes": 30.7
+  },
+  {
+    "update": 480,
+    "episodes": 30929,
+    "seen_rate": 0.985,
+    "mean_global_steps": 3.6,
+    "minutes": 32.1
+  },
+  {
+    "update": 500,
+    "episodes": 32379,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.67,
+    "minutes": 33.5,
+    "dev_seen_rate": 0.9,
+    "dev_mean_global_steps": 3.95
+  },
+  {
+    "update": 520,
+    "episodes": 33785,
+    "seen_rate": 0.98,
+    "mean_global_steps": 3.79,
+    "minutes": 35.0
+  },
+  {
+    "update": 540,
+    "episodes": 35224,
+    "seen_rate": 0.985,
+    "mean_global_steps": 3.95,
+    "minutes": 36.3
+  },
+  {
+    "update": 560,
+    "episodes": 36764,
+    "seen_rate": 0.99,
+    "mean_global_steps": 3.16,
+    "minutes": 37.7
+  },
+  {
+    "update": 580,
+    "episodes": 38288,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.52,
+    "minutes": 39.0
+  },
+  {
+    "update": 600,
+    "episodes": 39829,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.54,
+    "minutes": 40.4,
+    "dev_seen_rate": 0.95,
+    "dev_mean_global_steps": 2.75
+  },
+  {
+    "update": 620,
+    "episodes": 41363,
+    "seen_rate": 1.0,
+    "mean_global_steps": 3.1,
+    "minutes": 41.8
+  },
+  {
+    "update": 640,
+    "episodes": 42826,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.72,
+    "minutes": 43.1
+  },
+  {
+    "update": 660,
+    "episodes": 44303,
+    "seen_rate": 1.0,
+    "mean_global_steps": 3.23,
+    "minutes": 44.5
+  },
+  {
+    "update": 680,
+    "episodes": 45687,
+    "seen_rate": 0.99,
+    "mean_global_steps": 3.7,
+    "minutes": 45.8
+  },
+  {
+    "update": 700,
+    "episodes": 47099,
+    "seen_rate": 0.98,
+    "mean_global_steps": 3.55,
+    "minutes": 47.1,
+    "dev_seen_rate": 0.95,
+    "dev_mean_global_steps": 3.6
+  },
+  {
+    "update": 720,
+    "episodes": 48501,
+    "seen_rate": 0.975,
+    "mean_global_steps": 3.75,
+    "minutes": 48.6
+  },
+  {
+    "update": 740,
+    "episodes": 50093,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.98,
+    "minutes": 49.9
+  },
+  {
+    "update": 760,
+    "episodes": 51683,
+    "seen_rate": 0.99,
+    "mean_global_steps": 2.94,
+    "minutes": 51.3
+  },
+  {
+    "update": 780,
+    "episodes": 53421,
+    "seen_rate": 0.995,
+    "mean_global_steps": 2.81,
+    "minutes": 52.6
+  },
+  {
+    "update": 800,
+    "episodes": 55258,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.03,
+    "minutes": 54.0,
+    "dev_seen_rate": 0.95,
+    "dev_mean_global_steps": 3.1
+  },
+  {
+    "update": 820,
+    "episodes": 56981,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.44,
+    "minutes": 55.5
+  },
+  {
+    "update": 840,
+    "episodes": 58618,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.83,
+    "minutes": 56.8
+  },
+  {
+    "update": 860,
+    "episodes": 60352,
+    "seen_rate": 0.995,
+    "mean_global_steps": 2.96,
+    "minutes": 58.2
+  },
+  {
+    "update": 880,
+    "episodes": 62037,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.17,
+    "minutes": 59.5
+  },
+  {
+    "update": 900,
+    "episodes": 63681,
+    "seen_rate": 0.985,
+    "mean_global_steps": 3.52,
+    "minutes": 60.9,
+    "dev_seen_rate": 0.8,
+    "dev_mean_global_steps": 5.25
+  },
+  {
+    "update": 920,
+    "episodes": 65298,
+    "seen_rate": 0.985,
+    "mean_global_steps": 3.11,
+    "minutes": 62.3
+  },
+  {
+    "update": 940,
+    "episodes": 66915,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.16,
+    "minutes": 63.7
+  },
+  {
+    "update": 960,
+    "episodes": 68519,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.01,
+    "minutes": 65.0
+  },
+  {
+    "update": 980,
+    "episodes": 70126,
+    "seen_rate": 0.995,
+    "mean_global_steps": 2.87,
+    "minutes": 66.3
+  },
+  {
+    "update": 1000,
+    "episodes": 71904,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.9,
+    "minutes": 67.7,
+    "dev_seen_rate": 0.95,
+    "dev_mean_global_steps": 3.4
+  },
+  {
+    "update": 1020,
+    "episodes": 73561,
+    "seen_rate": 1.0,
+    "mean_global_steps": 3.15,
+    "minutes": 69.2
+  },
+  {
+    "update": 1040,
+    "episodes": 75208,
+    "seen_rate": 0.99,
+    "mean_global_steps": 3.23,
+    "minutes": 70.5
+  },
+  {
+    "update": 1060,
+    "episodes": 76871,
+    "seen_rate": 0.995,
+    "mean_global_steps": 2.94,
+    "minutes": 71.9
+  },
+  {
+    "update": 1080,
+    "episodes": 78524,
+    "seen_rate": 0.985,
+    "mean_global_steps": 3.34,
+    "minutes": 73.2
+  },
+  {
+    "update": 1100,
+    "episodes": 80205,
+    "seen_rate": 1.0,
+    "mean_global_steps": 3.02,
+    "minutes": 74.6,
+    "dev_seen_rate": 0.95,
+    "dev_mean_global_steps": 3.1
+  },
+  {
+    "update": 1120,
+    "episodes": 81947,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.85,
+    "minutes": 76.0
+  },
+  {
+    "update": 1140,
+    "episodes": 83641,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.75,
+    "minutes": 77.4
+  },
+  {
+    "update": 1160,
+    "episodes": 85224,
+    "seen_rate": 1.0,
+    "mean_global_steps": 3.5,
+    "minutes": 78.7
+  },
+  {
+    "update": 1180,
+    "episodes": 86899,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.88,
+    "minutes": 80.1
+  },
+  {
+    "update": 1200,
+    "episodes": 88629,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.73,
+    "minutes": 81.5,
+    "dev_seen_rate": 1.0,
+    "dev_mean_global_steps": 2.55
+  },
+  {
+    "update": 1220,
+    "episodes": 90371,
+    "seen_rate": 0.99,
+    "mean_global_steps": 2.98,
+    "minutes": 82.9
+  },
+  {
+    "update": 1240,
+    "episodes": 92054,
+    "seen_rate": 1.0,
+    "mean_global_steps": 3.02,
+    "minutes": 84.3
+  },
+  {
+    "update": 1260,
+    "episodes": 93675,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.06,
+    "minutes": 85.7
+  },
+  {
+    "update": 1280,
+    "episodes": 95313,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.27,
+    "minutes": 87.0
+  },
+  {
+    "update": 1300,
+    "episodes": 96991,
+    "seen_rate": 0.995,
+    "mean_global_steps": 2.85,
+    "minutes": 88.4,
+    "dev_seen_rate": 0.9,
+    "dev_mean_global_steps": 3.8
+  },
+  {
+    "update": 1320,
+    "episodes": 98613,
+    "seen_rate": 1.0,
+    "mean_global_steps": 3.15,
+    "minutes": 89.8
+  },
+  {
+    "update": 1340,
+    "episodes": 100263,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.81,
+    "minutes": 91.2
+  },
+  {
+    "update": 1360,
+    "episodes": 102135,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.54,
+    "minutes": 92.5
+  },
+  {
+    "update": 1380,
+    "episodes": 104061,
+    "seen_rate": 0.995,
+    "mean_global_steps": 2.54,
+    "minutes": 93.9
+  },
+  {
+    "update": 1400,
+    "episodes": 105928,
+    "seen_rate": 1.0,
+    "mean_global_steps": 3.04,
+    "minutes": 95.3,
+    "dev_seen_rate": 1.0,
+    "dev_mean_global_steps": 2.4
+  },
+  {
+    "update": 1420,
+    "episodes": 107719,
+    "seen_rate": 0.995,
+    "mean_global_steps": 3.19,
+    "minutes": 96.7
+  },
+  {
+    "update": 1440,
+    "episodes": 109447,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.87,
+    "minutes": 98.1
+  },
+  {
+    "update": 1460,
+    "episodes": 111242,
+    "seen_rate": 0.99,
+    "mean_global_steps": 2.79,
+    "minutes": 99.5
+  },
+  {
+    "update": 1480,
+    "episodes": 113129,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.67,
+    "minutes": 100.9
+  },
+  {
+    "update": 1500,
+    "episodes": 114883,
+    "seen_rate": 1.0,
+    "mean_global_steps": 2.94,
+    "minutes": 102.2,
+    "dev_seen_rate": 1.0,
+    "dev_mean_global_steps": 2.3
+  }
+]
