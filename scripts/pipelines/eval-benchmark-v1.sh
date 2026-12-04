@@ -5,7 +5,7 @@
 #
 # Arms: b1 (scripted, no VLM), b2 (primitive-only; repeat 1 only), frozen, rules, lora, lora-rules. Default: all.
 # Layout seeds 120000-120031 in four groups of eight. A finished group is skipped, so an interrupted repeat resumes.
-# Output: runs/bench-v1/rep<REPEAT>/<arm>-<group seed>/ plus meta.json (protocol hash, commit, platform, GPU).
+# Output: runs/bench-v1/rep<REPEAT>/<arm>-<group seed>/ plus meta-<start time>.json (protocol hash, commit, platform, GPU).
 # Score:  python -m microduck_qwen.bench_score runs/bench-v1/rep1/* --out experiments/benchmark-v1/heldout/rep1.jsonl
 set -u
 repeat=${1:?usage: eval-benchmark-v1.sh REPEAT [ARM ...]}; shift
@@ -20,7 +20,7 @@ expected=$(cut -d' ' -f1 experiments/benchmark-v1/PROTOCOL.sha256)
 actual=$("$PY" -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read().replace(b'\r\n',b'\n')).hexdigest())" experiments/benchmark-v1/PROTOCOL.md)
 [ "$expected" = "$actual" ] || { echo "PROTOCOL.md does not match its frozen hash"; exit 1; }
 
-"$PY" - "$root/meta.json" "$repeat" <<'EOF'
+"$PY" - "$root/meta-$(date +%Y%m%dT%H%M%S).json" "$repeat" <<'EOF'
 import json, platform, subprocess, sys, datetime
 def run(*cmd):
     try: return subprocess.run(cmd, capture_output=True, text=True).stdout.strip()
@@ -29,7 +29,8 @@ meta = {"repeat": int(sys.argv[2]), "protocol_sha256": open("experiments/benchma
         "git_commit": run("git", "rev-parse", "HEAD"), "git_dirty": bool(run("git", "status", "--porcelain", "--untracked-files=no")),
         "platform": platform.platform(), "python": platform.python_version(),
         "gpu": run("nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"),
-        "adapter_sha256": run("git", "hash-object", "adapters/lang-v2/adapter_model.safetensors"),
+        "adapter_files_sha256": {p.name: __import__("hashlib").sha256(p.read_bytes()).hexdigest()
+                                 for p in sorted(__import__("pathlib").Path("adapters/lang-v2").glob("*")) if p.is_file()},
         "started": datetime.datetime.now().isoformat(timespec="seconds")}
 json.dump(meta, open(sys.argv[1], "w"), indent=2)
 print(json.dumps(meta, indent=2))
