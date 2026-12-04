@@ -17,13 +17,17 @@ MAX_STEPS = 5  # run_instruction's default, which the Colab console uses
 TERMINAL = ("done", "stop", "clarify", "unsupported")
 
 
-def free_episode(directory, info, instruction, specs, planner, max_steps=MAX_STEPS, meta=None, cancel_file=None):
-    """`cancel_file` (team runs only): a teammate's declaration ends this duck's episode through the executor's
-    existing cancellation check; None (every single-agent run) leaves the loop unchanged."""
+def free_episode(directory, info, instruction, specs, planner, max_steps=MAX_STEPS, meta=None, cancel_file=None,
+                 team=None, duck=None):
+    """Team runs only: `cancel_file` lets a teammate's declaration end this duck's episode through the executor's
+    existing cancellation check; `team` / `duck` give the explore skill its coordination hooks (coordination.py).
+    All None in every single-agent run, which leaves the loop unchanged."""
     directory.mkdir(parents=True)
     report = {"instruction": instruction, "teacher_specs": specs, "task_meta": meta, "steps": [], "verified": False,
               "mode": "free_run", "max_steps": max_steps}
     executor = SkillExecutor(info, directory, cancel_file=cancel_file)
+    if team is not None:
+        executor.team, executor.duck = team, duck
     completed = []
     if hasattr(planner, "begin"):  # scripted baseline B1 only; the VLM planners have no such hook
         planner.begin(specs)

@@ -19,6 +19,7 @@ Ideas taken from the literature (abstract-level reading, adapted to this simulat
 """
 
 import collections
+import contextlib
 import math
 import os
 import time
@@ -105,7 +106,10 @@ def remember(inventory, candidates):
 class Explorer:
     def __init__(self, executor, output):
         self.executor, self.output = executor, output
-        self.mapper = OccupancyMap()
+        # Multi-duck runs (coordination.py) set executor.team / executor.duck; single-agent runs have neither.
+        self.team, self.duck = getattr(executor, "team", None), getattr(executor, "duck", None)
+        self.mapper = self.team.mapper_for(self.duck) if self.team is not None else OccupancyMap()
+        self.map_lock = self.team.lock if self.team is not None and self.team.shares_map else contextlib.nullcontext()
         self.inventory = []
         self.avoid = []
         self.failed_walks = collections.Counter()   # rounded frontier -> walks to it that failed
@@ -119,16 +123,23 @@ class Explorer:
         time.sleep(0.3)  # let the 5 Hz camera deliver a frame taken after the body settled
         frame = capture(self.port, wait_for_fresh=1.5)
         self.frame_width = int(frame.rgb.shape[1])
-        self.mapper.update_from_frame(frame)
         candidates = propose_targets(frame)
-        remember(self.inventory, candidates)
-        self.mapper.mark_balls([c["world_position"][:2] for c in candidates if c.get("kind", "ball") == "ball"])
+        with self.map_lock:
+            self.mapper.update_from_frame(frame)
+            if self.team is not None and self.team.shares_positions:
+                # Teammates (and this duck) at known positions are robots, not obstacles.
+                self.mapper.clear_robots(self.team.robot_points(self.duck, frame.metadata["camera_position"][:2]))
+            remember(self.inventory, candidates)
+            self.mapper.mark_balls([c["world_position"][:2] for c in candidates if c.get("kind", "ball") == "ball"])
         for c in candidates:
             if color and c["color"] == color and c.get("kind", "ball") == "ball" and c["visibility"] != "visible":
                 x, y = c["world_position"][:2]
                 if not any(math.hypot(x - sx, y - sy) < SAME_BALL_M for sx, sy in self.suspects + self.checked):
                     self.suspects.append((float(x), float(y)))
-        return visible_targets(frame, color) if color else []
+        seen = visible_targets(frame, color) if color else []
+        if seen and self.team is not None:
+            self.team.sighted(self.duck, color)
+        return seen
 
     def scan(self, color=None):
         """Four headings 90 degrees apart (the camera is ~97 degrees wide).
@@ -215,7 +226,7 @@ class Explorer:
         try:
             plan = {"status": "ok", "goals": [{"target": "point", "x": x, "y": y, "speed": "slow", "stop_distance_m": SUSPECT_STOP_M}]}
             execute(plan, self.executor.robot, self.executor.observer, self.output.with_suffix(f".suspect{len(self.checked)}.jsonl"),
-                    timeout_s=40, scene=self.mapper.as_scene(), cancel_file=self.executor.cancel_file,
+                    timeout_s=40, scene=self._nav_scene(INFLATE_M, default_pad=True), cancel_file=self.executor.cancel_file,
                     cancel_started_ns=self.executor.started_ns, observation_label="depth-built occupancy map; oracle pose")
             record["reached"] = True
         except (ValueError, TimeoutError) as error:
@@ -233,6 +244,16 @@ class Explorer:
             return moved
         return False
 
+    def _nav_scene(self, inflate, default_pad=False):
+        """The navigator's scene from this duck's view of the map: on a shared map, this duck's own teammates.
+        default_pad=True is the map's default scene (as_scene() with no arguments), used by check_suspect."""
+        with self.map_lock:
+            if self.team is not None:
+                self.mapper.peer_points = self.team.peer_points(self.duck)
+            if default_pad:
+                return self.mapper.as_scene()
+            return self.mapper.as_scene(inflate - NAV_SLACK_M, navigator_pad(inflate))
+
     def _walk(self, path, inflate, index, record, tag=""):
         """Walk a planned path in chunks, re-looking after each; records the outcome in `record`."""
         try:
@@ -241,7 +262,7 @@ class Explorer:
                 plan = {"status": "ok", "goals": [{"target": "point", "x": float(x), "y": float(y), "speed": "slow",
                                                   "stop_distance_m": 0.10} for x, y in chunk]}
                 execute(plan, self.executor.robot, self.executor.observer, self.output.with_suffix(f".nav{tag}{index}-{start}.jsonl"),
-                        timeout_s=30, scene=self.mapper.as_scene(inflate - NAV_SLACK_M, navigator_pad(inflate)), cancel_file=self.executor.cancel_file,
+                        timeout_s=30, scene=self._nav_scene(inflate), cancel_file=self.executor.cancel_file,
                         cancel_started_ns=self.executor.started_ns,
                         observation_label="depth-built occupancy map; oracle pose")
                 self.look()  # new sight lines open as the body moves
@@ -267,13 +288,21 @@ class Explorer:
         position = self.executor.healthy()["trunk"][:2]
         # Normal clearance first; then forget past failures; then accept tighter clearance.
         exhausted = [key for key, count in self.failed_walks.items() if count >= FRONTIER_TRIES]
-        for inflate, avoid in clearance_tiers(self.avoid, exhausted):
-            path = self.mapper.plan_to_frontier(position, avoid, inflate_m=inflate)
-            if path is not None:
-                break
-        else:
-            return None
+        with self.map_lock:
+            if self.team is not None:
+                self.team.publish(self.duck, position)
+                self.mapper.peer_points = self.team.peer_points(self.duck)
+            for inflate, avoid in clearance_tiers(self.avoid, exhausted):
+                targets = (self.team.frontier_targets(self.duck, position, self.mapper, avoid, inflate)
+                           if self.team is not None else None)
+                path = self.mapper.plan_to_frontier(position, avoid, inflate_m=inflate, targets_override=targets)
+                if path is not None:
+                    break
+            else:
+                return None
         goal = path[-1]
+        if self.team is not None:
+            self.team.claim(self.duck, goal)
         record = {"from": [round(float(v), 2) for v in position],
                   "frontier": [round(float(goal[0]), 2), round(float(goal[1]), 2)], "waypoints": len(path)}
         self.iterations.append(record)
@@ -290,15 +319,18 @@ class Explorer:
         """
         self.unpin()
         position = self.executor.healthy()["trunk"][:2]
-        for inflate in (INFLATE_M, TIGHT_INFLATE_M):
-            targets = self.mapper.vantage_targets(position, inflate)
-            if targets is None:
-                continue
-            path = self.mapper.plan_to_frontier(position, (), min_distance=0.3, inflate_m=inflate, targets_override=targets)
-            if path:
-                break
-        else:
-            return False
+        with self.map_lock:
+            if self.team is not None:
+                self.mapper.peer_points = self.team.peer_points(self.duck)
+            for inflate in (INFLATE_M, TIGHT_INFLATE_M):
+                targets = self.mapper.vantage_targets(position, inflate)
+                if targets is None:
+                    continue
+                path = self.mapper.plan_to_frontier(position, (), min_distance=0.3, inflate_m=inflate, targets_override=targets)
+                if path:
+                    break
+            else:
+                return False
         goal = path[-1]
         record = {"recover": True, "from": [round(float(v), 2) for v in position],
                   "vantage": [round(float(goal[0]), 2), round(float(goal[1]), 2)], "waypoints": len(path)}

@@ -24,6 +24,10 @@ BALL_RELIEF_M = 0.05
 # Cell radius 0.05 + robot radius 0.14 + this margin is the least the navigator may plan with: its guard stops
 # at 1.5 cm clearance, so a path planned closer than ~5 cm trips it on ordinary tracking wobble.
 MIN_PAD_M = 0.05
+# Multi-duck arms that share positions: a robot centre may not plan within this of a teammate's centre (two 0.14 m
+# bodies + 0.05 m). Route planning only; the navigator's safety guard keeps checking static obstacles alone.
+PEER_BLOCK_M = 0.33
+ROBOT_FILTER_M = 0.20  # occupied cells this close to a known robot centre are its body, not an obstacle
 MIN_REACH_M = 0.05 + 0.14 + MIN_PAD_M
 
 
@@ -147,6 +151,15 @@ class OccupancyMap:
             soft_reach = int(math.ceil(max(min(MIN_REACH_M, inflate_m), inflate_m - BALL_RELIEF_M) / self.cell))
             soft_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * soft_reach + 1, 2 * soft_reach + 1))
             grown |= cv2.dilate((occupied & self.soft).astype(np.uint8), soft_kernel) > 0
+        # Teammates' shared positions (multi-duck arms only) steer the route, not the static-obstacle safety margin:
+        # a robot centre may not come within body + body + margin of a teammate's centre.
+        for px, py in getattr(self, "peer_points", ()):
+            ix, iy = self.index(px, py)
+            reach = int(math.ceil(PEER_BLOCK_M / self.cell))
+            xs = slice(max(int(ix) - reach, 0), int(ix) + reach + 1)
+            ys = slice(max(int(iy) - reach, 0), int(iy) + reach + 1)
+            gx, gy = np.mgrid[xs, ys]
+            grown[xs, ys] |= np.hypot(gx - ix, gy - iy) * self.cell <= PEER_BLOCK_M
         return grown | (self.grid == UNKNOWN)
 
     def frontier_cells(self, min_cluster=3):
@@ -282,6 +295,19 @@ class OccupancyMap:
         half = self.n * self.cell / 2
         return {"bounds": [-half, half, -half, half], "objects": {}, "obstacles": obstacles,
                 "walls": [], "grid": self.cell}
+
+    def clear_robots(self, points, radius_m=ROBOT_FILTER_M):
+        """Multi-duck arms that share positions: occupied cells within `radius_m` of a known robot centre are that
+        robot's body seen by a teammate's depth camera, not an obstacle; mark them free."""
+        for px, py in points:
+            ix, iy = self.index(px, py)
+            reach = int(math.ceil(radius_m / self.cell))
+            xs = slice(max(int(ix) - reach, 0), int(ix) + reach + 1)
+            ys = slice(max(int(iy) - reach, 0), int(iy) + reach + 1)
+            gx, gy = np.mgrid[xs, ys]
+            disc = (np.hypot(gx - ix, gy - iy) * self.cell <= radius_m) & (self.grid[xs, ys] == OCCUPIED)
+            self.grid[xs, ys][disc] = FREE
+            self.soft[xs, ys][disc] = False
 
     def explored_cells(self):
         return int((self.grid != UNKNOWN).sum())

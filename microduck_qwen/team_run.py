@@ -22,12 +22,12 @@ import threading
 import time
 
 from .agent_language import explore_phrasings
+from .coordination import ARMS
 from .sim_data import request
 from .sim_runner import start_scene, stop_process
 from .state_log import StateLog
 
 TERMINAL_DECLARATIONS = ("stop", "done")
-ARMS = ("independent",)
 
 
 class TeamFinished(RuntimeError):
@@ -113,11 +113,12 @@ def duck_info(info, index):
     return dict(info, port=duck["port"], socket=duck["socket"], home_pose=duck["home_pose"], duck=index)
 
 
-def run_team_episode(directory, info, instruction, colour, shared, arm, ducks):
+def run_team_episode(directory, info, instruction, colour, shared, arm, ducks, seed=0):
     from .free_run import free_episode
 
     directory.mkdir(parents=True, exist_ok=True)
     team = Team(directory, ducks)
+    coordinator = ARMS[arm](ducks, seed)
     specs = [{"action": "explore", "color": colour}, {"teacher_nearest": colour}]
     meta = {"color": colour, "tail": "none", "kind": "team_find", "arm": arm, "ducks": ducks}
     results, threads = [None] * ducks, []
@@ -127,7 +128,8 @@ def run_team_episode(directory, info, instruction, colour, shared, arm, ducks):
         planner = DuckPlanner(shared, team, index)
         with StateLog(per["port"], directory / f"duck-{index}-states.jsonl"):
             results[index] = free_episode(directory / f"duck-{index}", per, instruction, specs, planner,
-                                          meta=dict(meta, duck=index), cancel_file=team.cancel_files[index])
+                                          meta=dict(meta, duck=index), cancel_file=team.cancel_files[index],
+                                          team=coordinator, duck=index)
 
     started = time.monotonic()
     for index in range(ducks):
@@ -140,7 +142,8 @@ def run_team_episode(directory, info, instruction, colour, shared, arm, ducks):
     team_report = {"instruction": instruction, "color": colour, "arm": arm, "ducks": ducks,
                    "declaration": team.declaration, "wall_s": round(time.monotonic() - started, 1),
                    "collection_stats": stats, "homes": [d["home_pose"] for d in info["ducks"]],
-                   "duck_errors": [(r or {}).get("error") for r in results]}
+                   "duck_errors": [(r or {}).get("error") for r in results],
+                   "coordination": coordinator.summary()}
     (directory / "team.json").write_text(json.dumps(team_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return team_report
 
@@ -148,7 +151,7 @@ def run_team_episode(directory, info, instruction, colour, shared, arm, ducks):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--ducks", type=int, choices=(1, 2, 3, 4), required=True)
-    parser.add_argument("--arm", choices=ARMS, default="independent")
+    parser.add_argument("--arm", choices=sorted(ARMS), default="independent")
     parser.add_argument("--seeds", type=int, required=True, help="first layout seed; invalid layouts are skipped")
     parser.add_argument("--count", type=int, default=1, help="valid layouts to run")
     parser.add_argument("--adapter", type=Path)
@@ -178,7 +181,7 @@ def main():
         process, log, info, failures = start_scene(scene_dir, seed, "none", args.port, collect_gt=True,
                                                    world=(2, 2), density=1.0, ducks=args.ducks)
         try:
-            episode = run_team_episode(scene_dir / "team", info, instruction, colour, shared, args.arm, args.ducks)
+            episode = run_team_episode(scene_dir / "team", info, instruction, colour, shared, args.arm, args.ducks, seed)
         finally:
             stop_process(process)
             log.close()
