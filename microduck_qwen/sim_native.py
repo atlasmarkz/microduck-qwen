@@ -72,7 +72,7 @@ class Gait:
         options.intra_op_num_threads = 1
         self.session = ort.InferenceSession(str(policy), sess_options=options, providers=["CPUExecutionProvider"])
         metadata = self.session.get_modelmeta().custom_metadata_map
-        names = [world.model.actuator(i).name for i in body.actuators]
+        names = [world.model.actuator(i).name.removeprefix(body.prefix) for i in body.actuators]
         if metadata.get("joint_names", "").split(",") != names or self.session.get_inputs()[0].shape != [1, 61]:
             raise ValueError("Policy joint order or 61D observation contract does not match model")
         if (metadata.get("observation_names") != "base_ang_vel,projected_gravity,joint_pos,joint_vel,actions,command,head_command,body_command"
@@ -81,7 +81,7 @@ class Gait:
         self.world, self.body, self.commands, self.server = world, body, commands, server
         self.home = np.array([server.HOME_POSE[i] for i in body.to_wire], dtype=np.float32)
         self.last_action = np.zeros(14, dtype=np.float32)
-        self.gyro = world.model.sensor("imu_ang_vel").adr[0]
+        self.gyro = world.model.sensor(body.prefix + "imu_ang_vel").adr[0]
 
     def update(self):
         import numpy as np
@@ -101,7 +101,42 @@ class Gait:
             if action.shape != (14,) or not np.isfinite(action).all():
                 raise RuntimeError("Invalid policy action")
             self.last_action = action.copy()
-            world.bam.q_target[:] = self.home + action
+            body.bam.q_target[:] = self.home + action
+
+
+# A side-by-side row across the heading first (no duck starts behind a teammate), then a second row behind it.
+SPAWN_OFFSETS = ((0.0, 0.0), (0.0, -0.45), (0.0, 0.45), (0.0, -0.9), (0.0, 0.9),
+                 (-0.45, -0.45), (-0.45, 0.45), (-0.45, -0.9), (-0.45, 0.9))
+SPAWN_CLEARANCE_M = 0.35
+
+
+def spawn_slots(scene, count):
+    """Start positions of `count` ducks: duck 0 at the single-agent start (the origin), the others at the first
+    offsets that stay inside the start room and clear of every ball, pillar and wall. Same heading for all."""
+    if scene is None or count == 1:
+        return [(0.0, 0.0)][:count]
+    room = scene.get("room_size", 0.0)
+    x0, _, y0, _ = scene["bounds"]
+    r, c = scene.get("start_room", [0, 0])  # vision_world: row along y, column along x
+    lo_x, lo_y = x0 + c * room, y0 + r * room
+
+    def clear(x, y):
+        if room and not (lo_x + 0.3 <= x <= lo_x + room - 0.3 and lo_y + 0.3 <= y <= lo_y + room - 0.3):
+            return False
+        for o in list(scene["objects"].values()) + scene.get("obstacles", []):
+            if math.hypot(x - o["x"], y - o["y"]) < SPAWN_CLEARANCE_M + o["radius"]:
+                return False
+        for w in scene.get("walls", []):
+            dx, dy = w["x2"] - w["x1"], w["y2"] - w["y1"]
+            t = max(0.0, min(1.0, ((x - w["x1"]) * dx + (y - w["y1"]) * dy) / (dx * dx + dy * dy or 1)))
+            if math.hypot(x - (w["x1"] + t * dx), y - (w["y1"] + t * dy)) < SPAWN_CLEARANCE_M:
+                return False
+        return True
+
+    slots = [(0.0, 0.0)] + [(x, y) for x, y in SPAWN_OFFSETS[1:] if clear(x, y)]
+    if len(slots) < count:
+        raise RuntimeError(f"only {len(slots)} clear start slots for {count} ducks")
+    return slots[:count]
 
 
 class Spectator:
@@ -184,6 +219,8 @@ def main():
     parser.add_argument("--yellow-course", action="store_true", help="two/three yellow obstacles with room to pass and return")
     parser.add_argument("--world", type=int, nargs=2, metavar=("ROWS", "COLS"), help="multi-room world of ROWS x COLS rooms")
     parser.add_argument("--density", type=float, default=1.0, help="world clutter density 0..4")
+    parser.add_argument("--ducks", type=int, default=1, choices=(1, 2, 3, 4),
+                        help="MicroDucks in one shared world; duck i serves --port + i and --control-port + i")
     parser.add_argument("--manifest", type=Path, default=ROOT / "runs/simulator.json")
     parser.add_argument("--seconds", type=float, default=0, help="bounded smoke run; 0 keeps running")
     parser.add_argument("--async-physics", action="store_true",
@@ -223,15 +260,24 @@ def main():
         else:
             os.environ.pop("MICRODUCK_COLLECT_GT", None)
     server = configure_body()
-    world = server.World(server.DEFAULT_SCENE)
-    body = server.Body(world, 0)
-    body.place(None, server.HOME_TRUNK_Z, 0.0)
-    world.bodies.append(body)
+    world = server.World(server.DEFAULT_SCENE, args.ducks)
+    slots = spawn_slots(scene if args.vision else None, args.ducks)
+    bodies, gaits, commands_list = [], [], []
+    for index, (x, y) in enumerate(slots):
+        duck = server.Body(world, index)
+        duck.place(None, server.HOME_TRUNK_Z, y)
+        world.data.qpos[duck.trunk] = x  # Body.place sets only y; every duck faces +x like the single-agent start
+        duck.remember()
+        world.bodies.append(duck)
+        bodies.append(duck)
     mujoco.mj_forward(world.model, world.data)
-    commands = Commands()
-    gait = Gait(world, body, args.policy, commands, server)
-    if args.vision:
-        body.camera = server.Camera(world.model, "vision_camera")
+    for duck in bodies:
+        duck_commands = Commands()
+        commands_list.append(duck_commands)
+        gaits.append(Gait(world, duck, args.policy, duck_commands, server))
+        if args.vision:
+            duck.camera = server.Camera(world.model, duck.prefix + "vision_camera")
+    body, commands, gait = bodies[0], commands_list[0], gaits[0]  # duck 0 keeps the single-duck names
     spectator = Spectator(world, body) if args.spectator else None
     if spectator is not None:
         inner_dispatch = server.Handler.dispatch
@@ -247,12 +293,14 @@ def main():
     manifest = args.manifest
     ready = False
     try:
-        observer_server = server.Server(("127.0.0.1", args.port), server.Handler)
-        observer_server.body = body
-        servers.append(observer_server)
-        control_server = server.Server(("127.0.0.1", args.control_port), ControlHandler)
-        control_server.commands = commands
-        servers.append(control_server)
+        # Duck i: observer port --port + i, control port --control-port + i (duck 0 keeps the single-duck ports).
+        for index, (duck, duck_commands) in enumerate(zip(bodies, commands_list)):
+            observer_server = server.Server(("127.0.0.1", args.port + index), server.Handler)
+            observer_server.body = duck
+            servers.append(observer_server)
+            control_server = server.Server(("127.0.0.1", args.control_port + index), ControlHandler)
+            control_server.commands = duck_commands
+            servers.append(control_server)
         if args.viewer:
             import mujoco.viewer
 
@@ -266,7 +314,8 @@ def main():
                     viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation = 1.6 * max(bounds[1] - bounds[0], bounds[3] - bounds[2]), 90, -70
         for listener in servers:
             threading.Thread(target=listener.serve_forever, daemon=True).start()
-        body.set_torque(True)
+        for duck in bodies:
+            duck.set_torque(True)
         started = time.monotonic()
         tick = started
         next_image = 0.0
@@ -279,7 +328,8 @@ def main():
                 deadline = time.monotonic()
                 try:
                     while not stopped.is_set():
-                        gait.update()
+                        for duck_gait in gaits:
+                            duck_gait.update()
                         world.step(4)
                         deadline += 0.02
                         slack = deadline - time.monotonic()
@@ -297,13 +347,15 @@ def main():
             if viewer is not None and not viewer.is_running():
                 break
             if physics is None:
-                gait.update()
+                for duck_gait in gaits:
+                    duck_gait.update()
                 world.step(4)
             elif errors:
                 raise errors[0]
             if body.camera is not None and time.monotonic() >= next_image:
                 render_started = time.monotonic()
-                body.camera.render(world)
+                for duck in bodies:
+                    duck.camera.render(world)
                 # 0.2 s gap (5 Hz) as in the experiments; demo mode (--spectator) on a fast GPU
                 # renders the robot camera at 10 Hz. Software GL keeps the 0.2 s gap.
                 fast = spectator is not None and time.monotonic() - render_started < 0.05
@@ -327,9 +379,17 @@ def main():
             if viewer is not None:
                 viewer.sync()
             if not ready and world.data.time >= 4.0:
+                duck_entries = []
+                for index, duck in enumerate(bodies):
+                    duck_sensor = duck.sensors()
+                    if duck_sensor["trunk_z"] < 0.095 or duck_sensor["imu"]["gravity"][2] > -0.9:
+                        raise RuntimeError(f"Robot {index} did not stabilize")
+                    qw, qx, qy, qz = duck_sensor["imu"]["quat"]
+                    duck_entries.append({"index": index, "port": args.port + index,
+                                         "socket": ["127.0.0.1", args.control_port + index],
+                                         "home_pose": {"x": duck_sensor["trunk"][0], "y": duck_sensor["trunk"][1],
+                                                       "yaw": math.atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz))}})
                 sensor = body.sensors()
-                if sensor["trunk_z"] < 0.095 or sensor["imu"]["gravity"][2] > -0.9:
-                    raise RuntimeError("Robot did not stabilize")
                 manifest.parent.mkdir(exist_ok=True)
                 w, x, y, z = sensor["imu"]["quat"]
                 manifest.write_text(json.dumps({"backend": "native-onnx-bam", "port": args.port,
@@ -344,6 +404,7 @@ def main():
                     "policy": args.policy.resolve().relative_to(ROOT).as_posix(),
                     "home_pose": {"x": sensor["trunk"][0], "y": sensor["trunk"][1],
                         "yaw": math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))},
+                    "ducks": duck_entries,
                     "note": "Simulation-only TCP controller; official ONNX gait and BAM motors; no robotd."}, indent=2) + "\n", encoding="utf-8")
                 ready = True
                 print("READY: native MuJoCo simulation; run CLI commands in a second terminal.", flush=True)
@@ -359,11 +420,13 @@ def main():
         stopped.set()
         if physics is not None:
             physics.join(timeout=2)
-        commands.set({})
+        for duck_commands in commands_list:
+            duck_commands.set({})
         if viewer is not None:
             viewer.close()
-        if body.camera is not None:
-            body.camera.renderer.close()
+        for duck in bodies:
+            if duck.camera is not None:
+                duck.camera.renderer.close()
         if spectator is not None:
             spectator.close()
         for listener in servers:

@@ -30,14 +30,13 @@ def add_robot_camera(spec):
 class RGBDCamera:
     """Same hook as official Camera, but upright calibrated robot-front RGB-D."""
 
-    def __init__(self, model, name, width=640, height=360):
+    def __init__(self, model, name="vision_camera", width=640, height=360):
         import mujoco
 
-        self.camera = mujoco.mj_name2id(
-            model, mujoco.mjtObj.mjOBJ_CAMERA, "vision_camera"
-        )
+        # `vision_camera` on the first duck, `d<i>_vision_camera` on duck i of a multi-duck world.
+        self.camera = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_CAMERA, name)
         if self.camera < 0:
-            raise RuntimeError("vision_camera missing")
+            raise RuntimeError(f"{name} missing")
         self.model = model
         self.collect_gt = os.environ.get("MICRODUCK_COLLECT_GT") == "1"
         # MSAA blends encoded geom IDs at edges and creates false distant segmentation pixels.
