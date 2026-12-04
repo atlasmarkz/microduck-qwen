@@ -2,7 +2,8 @@
 
 Mirrors the live-demo notebook's setup (notebooks/microduck-qwen-live-demo.ipynb, cells 1-2), plus what the held-out
 pipeline needs: the full repository at a pinned commit, the lang-v2 adapter at the hash used locally, and the eval
-dataset from Google Drive (`My Drive/microduck-qwen-bench/lang-v2-data.tar`, mounted at /content/drive).
+split files of the eval dataset (`/content/splits.tar`, uploaded in chunks; the runner then passes
+--skip-image-hashes because the 1.8 GB of training images are not on the runtime).
 Environment: BENCH_COMMIT (git commit to check out).
 """
 
@@ -19,7 +20,7 @@ from pathlib import Path
 ROOT = Path("/content/microduck-qwen")
 COMMIT = os.environ["BENCH_COMMIT"]
 ADAPTER_SHA256 = "7cf763c7d045c3a9fe42066ca73ae2797104827e62c468dfd446ce576c429f61"
-DATA_TAR = Path("/content/drive/MyDrive/microduck-qwen-bench/lang-v2-data.tar")
+DATA_TAR = Path("/content/splits.tar")  # manifest.json + train/valid/test.jsonl, uploaded in chunks (no images)
 
 
 def run(*cmd, **kwargs):
@@ -99,7 +100,7 @@ snapshot_download(MODEL, revision=REVISION, cache_dir=MODEL_PATH.parents[2],
 print("models ready", flush=True)
 
 if not (ROOT / "data" / "lang-v2" / "manifest.json").exists():
-    assert DATA_TAR.is_file(), f"{DATA_TAR} missing: mount Google Drive first (colab drivemount)"
+    assert DATA_TAR.is_file(), f"{DATA_TAR} missing: upload the split files first"
     (ROOT / "data").mkdir(exist_ok=True)
     with tarfile.open(DATA_TAR) as archive:
         archive.extractall(ROOT / "data", filter="data")
