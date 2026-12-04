@@ -26,14 +26,39 @@ class Coordinator:
     shares_map = False
     shares_positions = False
 
-    def __init__(self, ducks, seed=0):
-        self.ducks, self.seed = ducks, seed
+    def __init__(self, ducks, seed=0, vlm=None, workdir=None):
+        self.ducks, self.seed, self.vlm, self.workdir = ducks, seed, vlm, workdir
         self.lock = threading.RLock()
         self.shared_map = OccupancyMap() if self.shares_map else None
         self.positions = {}
         self.claims = {}
         self.messages = 0
+        self.vlm_calls = 0
         self.log = []
+
+    # ---- the team's VLM: the ducks' own frozen Qwen, one call at a time ---------------------------------------
+    def vlm_generate(self, images, prompt, max_new_tokens=200):
+        from .vision_torch import generate_text
+
+        with self.vlm.lock:
+            raw, _ = generate_text(self.vlm.planner.model, self.vlm.planner.processor, images, prompt, max_new_tokens)
+        with self.lock:
+            self.vlm_calls += 1
+        return raw
+
+    def vlm_logodds(self, image, prompt):
+        """log P('Yes') - log P('No') for the first answer token: a graded score that keeps ranking views even when
+        the model is confident the answer is No (the probability itself saturates at 0 for most views)."""
+        from .vision_torch import prefix_logprobs
+
+        with self.vlm.lock:
+            scores = prefix_logprobs(self.vlm.planner.model, self.vlm.planner.processor, image, prompt, ["Yes", "No"])
+        with self.lock:
+            self.vlm_calls += 1
+        return scores["Yes"] - scores["No"]
+
+    def observe(self, duck, frame, colour):
+        """Every look of every duck (explore skill). Base arms ignore it."""
 
     # ---- map ---------------------------------------------------------------------------------------------------
     def mapper_for(self, duck):
@@ -76,7 +101,8 @@ class Coordinator:
 
     def summary(self):
         with self.lock:
-            return {"arm": self.name, "messages": self.messages, "claims": len(self.log), "log": self.log[-200:]}
+            return {"arm": self.name, "messages": self.messages, "vlm_calls": self.vlm_calls, "claims": len(self.log),
+                    "log": self.log[-200:]}
 
 
 class Independent(Coordinator):
@@ -126,8 +152,8 @@ class RandomSample(Coordinator):
     shares_map = True
     shares_positions = True
 
-    def __init__(self, ducks, seed=0):
-        super().__init__(ducks, seed)
+    def __init__(self, ducks, seed=0, **kwargs):
+        super().__init__(ducks, seed, **kwargs)
         import random
         self.rng = random.Random(seed)
 
@@ -151,8 +177,8 @@ class DM3Nav(Coordinator):
     INTENT_WEIGHT = 1.0
     INTENT_CAP_M = 3.0
 
-    def __init__(self, ducks, seed=0):
-        super().__init__(ducks, seed)
+    def __init__(self, ducks, seed=0, **kwargs):
+        super().__init__(ducks, seed, **kwargs)
         self.maps = {}
 
     def mapper_for(self, duck):
@@ -178,7 +204,339 @@ class DM3Nav(Coordinator):
         return best[1] if best else {}
 
 
-ARMS = {arm.name: arm for arm in (Independent, Greedy, CostUtility, RandomSample, DM3Nav)}
+MAX_FRONTIERS_IN_PROMPT = 8
+
+
+class _MapPromptArm(Coordinator):
+    """Shared machinery of the arms that show Qwen the team's map: numbered frontiers, robot markers."""
+
+    shares_map = True
+    shares_positions = True
+
+    def __init__(self, ducks, seed=0, **kwargs):
+        super().__init__(ducks, seed, **kwargs)
+        self.frames = {}
+        self.renders = 0
+
+    def observe(self, duck, frame, colour):
+        with self.lock:
+            self.frames[duck] = frame
+
+    def numbered_frontiers(self, mapper):
+        """The largest frontier clusters, numbered 1..n in the image and the prompt."""
+        clusters = sorted(frontier_clusters(mapper), key=lambda c: -c[1])[:MAX_FRONTIERS_IN_PROMPT]
+        return {k + 1: c for k, c in enumerate(clusters)}
+
+    def render(self, mapper, numbered, tag):
+        with self.lock:
+            positions = dict(self.positions)
+            self.renders += 1
+            path = self.workdir / f"{self.name}-map-{self.renders:04d}-{tag}.png"
+        render_map(mapper, numbered, positions, path)
+        return path
+
+    def camera_image(self, duck, tag):
+        with self.lock:
+            frame = self.frames.get(duck)
+            self.renders += 1
+            path = self.workdir / f"{self.name}-view-{self.renders:04d}-{tag}.png"
+        if frame is None:
+            return None
+        from PIL import Image
+        Image.fromarray(frame.rgb).save(path)
+        return path
+
+    def pick(self, numbered, chosen, field, avoid):
+        """Reachable cells of the chosen numbered frontier, or None when it is not reachable for this duck."""
+        if chosen not in numbered:
+            return None
+        cells = {c: xy for c, xy in numbered[chosen][2].items()
+                 if math.isfinite(field[c]) and field[c] >= 0.4 and not any(distance(xy, a) < 0.6 for a in avoid)}
+        return cells or None
+
+
+class CoNavGPT(_MapPromptArm):
+    """Yu et al. 2026 (baseline of MCoCoNav, DM3-Nav, HM3D-M3): a central VLM sees the merged map with the robots and
+    numbered frontiers and assigns one frontier to every robot; each robot navigates to its assignment."""
+
+    name = "conavgpt"
+
+    def frontier_targets(self, duck, position, mapper, avoid, inflate_m):
+        field = geodesic_field(mapper, position, inflate_m)
+        numbered = self.numbered_frontiers(mapper)
+        if not numbered:
+            return {}
+        image = self.render(mapper, numbered, f"d{duck}")
+        robots = ", ".join(f"R{d}" for d in sorted(self.positions))
+        colour = getattr(self, "colour", "target")
+        prompt = (f"This is a top-down map of an indoor area being explored by {self.ducks} robots ({robots}) that "
+                  f"search together for a {colour} ball. White is free floor, black is an obstacle or wall, grey is "
+                  f"unexplored. Red circles with numbers are frontiers (edges of the explored area). Blue dots are "
+                  f"the robots, labelled R0, R1, ... Assign one frontier number to every robot so that the team finds "
+                  f"the {colour} ball as fast as possible; different robots should explore different areas. "
+                  f'Answer with JSON only, for example {{"R0": 2, "R1": 5}}.')
+        raw = self.vlm_generate([image], prompt, max_new_tokens=60)
+        assignment = parse_json_object(raw)
+        chosen = assignment.get(f"R{duck}") if isinstance(assignment, dict) else None
+        cells = self.pick(numbered, int(chosen) if str(chosen).isdigit() else None, field, avoid)
+        with self.lock:
+            self.messages += self.ducks  # the assignment is broadcast to the team
+            self.log.append({"duck": duck, "assign": assignment if isinstance(assignment, dict) else raw[:80],
+                             "fallback": cells is None})
+        if cells is None:  # unparsable or unreachable assignment: the single-agent rule
+            return None
+        return cells
+
+
+class MCoCoNav(_MapPromptArm):
+    """Shen et al. 2025 (baseline of DM3-Nav): every robot's VLM scores the numbered frontiers from the shared map
+    and its own current view with a short chain of thought; scores are fused across robots (latest score per
+    frontier, max over robots) and a robot takes the best-scored frontier no teammate has claimed."""
+
+    name = "mcoconav"
+    CLAIM_RADIUS_M = 1.0
+    COST_WEIGHT = 0.1
+
+    def __init__(self, ducks, seed=0, **kwargs):
+        super().__init__(ducks, seed, **kwargs)
+        self.scores = {}   # frontier key (0.5 m rounded centroid) -> {duck: score}
+
+    @staticmethod
+    def key(centroid):
+        return (round(centroid[0] * 2) / 2, round(centroid[1] * 2) / 2)
+
+    def frontier_targets(self, duck, position, mapper, avoid, inflate_m):
+        field = geodesic_field(mapper, position, inflate_m)
+        numbered = self.numbered_frontiers(mapper)
+        if not numbered:
+            return {}
+        images = [self.render(mapper, numbered, f"d{duck}")]
+        view = self.camera_image(duck, f"d{duck}")
+        if view is not None:
+            images.append(view)
+        colour = getattr(self, "colour", "target")
+        prompt = (f"You are robot R{duck} in a team searching for a {colour} ball. The first image is the team's "
+                  f"top-down map: white free floor, black obstacles, grey unexplored, red numbered circles are "
+                  f"frontiers, blue dots are robots. " + ("The second image is your current camera view. " if view else "")
+                  + f"In one or two sentences, reason about which frontiers most likely lead to the {colour} ball or to "
+                  f"unexplored rooms. Then give every frontier a score from 0 to 10 as JSON on the last line, for "
+                  f'example {{"1": 7, "2": 3}}.')
+        raw = self.vlm_generate(images, prompt, max_new_tokens=160)
+        scored = parse_json_object(raw)
+        with self.lock:
+            if isinstance(scored, dict):
+                for number, (centroid, _, _) in numbered.items():
+                    value = scored.get(str(number), scored.get(number))
+                    if isinstance(value, (int, float)):
+                        self.scores.setdefault(self.key(centroid), {})[duck] = float(value)
+                self.messages += 1  # this robot's scores are shared
+            claims = [g for d, g in self.claims.items() if d != duck]
+            fused = {k: max(v.values()) for k, v in self.scores.items()}
+            self.log.append({"duck": duck, "scores": scored if isinstance(scored, dict) else raw[-80:]})
+        best = None
+        for centroid, size, cells in reachable_clusters(mapper, field, avoid):
+            if any(distance(centroid, g) < self.CLAIM_RADIUS_M for g in claims):
+                continue
+            cost = min(field[c] for c in cells)
+            value = fused.get(self.key(centroid), 0.0) - self.COST_WEIGHT * cost
+            if best is None or value > best[0]:
+                best = (value, cells)
+        return best[1] if best else None
+
+
+class VLFM(Coordinator):
+    """Yokoyama et al. 2024 (baseline of HM3D-M3, run as independent agents on a shared map): every view is scored by
+    the VLM (log-odds that the target is in or beyond the view; Qwen in place of BLIP-2's image-text matching),
+    projected into a value map over the camera's field of view with VLFM's confidence weighting (cos^2 of the angle
+    from the optical axis); each robot independently takes the highest-valued reachable frontier."""
+
+    name = "vlfm"
+    shares_map = True
+    shares_positions = True
+    RANGE_M = 4.0
+    TIE_COST = 0.05   # log-odds per metre: prefers the nearer of two (almost) equally valued frontiers
+
+    def __init__(self, ducks, seed=0, **kwargs):
+        super().__init__(ducks, seed, **kwargs)
+        import numpy as np
+        size = self.shared_map.grid.shape
+        self.value = np.zeros(size, dtype=float)
+        self.confidence = np.zeros(size, dtype=float)
+        self.views = 0
+
+    def observe(self, duck, frame, colour):
+        import numpy as np
+        from PIL import Image
+
+        with self.lock:
+            self.views += 1
+            path = self.workdir / f"vlfm-view-{self.views:05d}-d{duck}.png"
+        Image.fromarray(frame.rgb).save(path)
+        score = self.vlm_logodds([path], f"Is it likely that a {colour} ball is in this view or further along this "
+                                         f"direction? Answer Yes or No.")
+        meta = frame.metadata
+        cam = np.asarray(meta["camera_position"])[:2]
+        rot = np.asarray(meta["camera_rotation"]).reshape(3, 3)
+        forward = -rot[:, 2]
+        heading = math.atan2(forward[1], forward[0])
+        half_fov = math.atan(meta.get("width", frame.rgb.shape[1]) / 2 / meta["fx"])
+        m = self.shared_map
+        with self.lock:
+            ix, iy = (int(v) for v in m.index(cam[0], cam[1]))
+            reach = int(self.RANGE_M / m.cell)
+            xs = slice(max(ix - reach, 0), ix + reach + 1)
+            ys = slice(max(iy - reach, 0), iy + reach + 1)
+            gx, gy = np.mgrid[xs, ys]
+            dx, dy = (gx - ix) * m.cell, (gy - iy) * m.cell
+            rng = np.hypot(dx, dy)
+            off = np.abs((np.arctan2(dy, dx) - heading + math.pi) % (2 * math.pi) - math.pi)
+            inside = (rng <= self.RANGE_M) & (off <= half_fov)
+            conf = np.where(inside, np.cos(off / half_fov * math.pi / 2) ** 2, 0.0)
+            old_v, old_c = self.value[xs, ys], self.confidence[xs, ys]
+            total = old_c + conf
+            new_v = np.where(total > 0, (old_c * old_v + conf * score) / np.maximum(total, 1e-9), old_v)
+            new_c = np.where(total > 0, (old_c ** 2 + conf ** 2) / np.maximum(total, 1e-9), old_c)
+            self.value[xs, ys], self.confidence[xs, ys] = new_v, new_c
+            self.log.append({"duck": duck, "view_score": round(score, 3)})
+
+    def frontier_targets(self, duck, position, mapper, avoid, inflate_m):
+        field = geodesic_field(mapper, position, inflate_m)
+        best = None
+        with self.lock:
+            seen = self.confidence > 0
+            neutral = float(self.value[seen].mean()) if seen.any() else 0.0
+            for centroid, size, cells in reachable_clusters(mapper, field, avoid):
+                observed = [self.value[c] for c in cells if self.confidence[c] > 0]
+                value = max(observed) if observed else neutral  # outside every view so far: the mean observed value
+                cost = min(field[c] for c in cells)
+                score = value - self.TIE_COST * cost
+                if best is None or score > best[0]:
+                    best = (score, cells)
+        return best[1] if best else {}
+
+
+SEMEXP_POLICY = "experiments/benchmark-v1/semexp-v1/policy.pt"
+
+
+class MultiSemExp(Coordinator):
+    """Chaplot et al. 2020, multi-robot as in Co-NavGPT's baseline: every duck runs SemExp's learned global policy
+    (semexp.py, trained on 2-D renditions of the training seeds, frozen) on the team's shared map with its own position
+    and trajectory channels; the long-term goal it outputs is reached through the reachable frontier nearest to it
+    (SemExp's local planner heads for the goal with unknown space treated as free; this harness explores through
+    reachable frontiers)."""
+
+    name = "multi_semexp"
+    shares_map = True
+    shares_positions = True
+    _net = None
+
+    def __init__(self, ducks, seed=0, **kwargs):
+        super().__init__(ducks, seed, **kwargs)
+        import numpy as np
+        self.trajectories = {d: np.zeros((144, 144), dtype=bool) for d in range(ducks)}
+
+    @classmethod
+    def net(cls):
+        if cls._net is None:
+            from . import ROOT
+            from .semexp import load_policy
+            cls._net = load_policy(ROOT / SEMEXP_POLICY)
+        return cls._net
+
+    def publish(self, duck, position):
+        super().publish(duck, position)
+        from .semexp import CELL, HALF_WINDOW_M
+        i = int((position[0] + HALF_WINDOW_M) / CELL)
+        j = int((position[1] + HALF_WINDOW_M) / CELL)
+        if 0 <= i < 144 and 0 <= j < 144:
+            with self.lock:
+                self.trajectories[duck][i, j] = True
+
+    def observation(self, duck, position, mapper):
+        import numpy as np
+        from .semexp import OBS, OBS_CELL, CELL, HALF_WINDOW_M, OCCUPIED, UNKNOWN
+
+        lo = mapper.index(-HALF_WINDOW_M + CELL / 2, -HALF_WINDOW_M + CELL / 2)
+        window = mapper.grid[int(lo[0]):int(lo[0]) + 144, int(lo[1]):int(lo[1]) + 144]
+        here = np.zeros((144, 144), dtype=bool)
+        i, j = int((position[0] + HALF_WINDOW_M) / CELL), int((position[1] + HALF_WINDOW_M) / CELL)
+        here[max(i - 2, 0):i + 3, max(j - 2, 0):j + 3] = True
+        k = int(OBS_CELL / CELL)
+
+        def pool(a):
+            return a.reshape(OBS, k, OBS, k).max(axis=(1, 3)).astype(np.float32)
+
+        with self.lock:
+            trajectory = self.trajectories[duck].copy()
+        return np.stack([pool(window == OCCUPIED), pool(window != UNKNOWN), pool(here), pool(trajectory)])
+
+    def frontier_targets(self, duck, position, mapper, avoid, inflate_m):
+        from .semexp import act, goal_xy
+
+        field = geodesic_field(mapper, position, inflate_m)
+        action = act(self.net(), self.observation(duck, position, mapper), "cpu", greedy=True)[0]
+        goal = goal_xy(action)
+        clusters = reachable_clusters(mapper, field, avoid)
+        with self.lock:
+            self.log.append({"duck": duck, "long_term_goal": [round(goal[0], 2), round(goal[1], 2)]})
+        if not clusters:
+            return {}
+        return min(clusters, key=lambda c: distance(c[0], goal))[2]
+
+
+ARMS = {arm.name: arm for arm in (Independent, Greedy, CostUtility, RandomSample, DM3Nav, CoNavGPT, MCoCoNav, VLFM,
+                                  MultiSemExp)}
+
+
+def parse_json_object(raw):
+    """The last {...} object in a model answer, or None."""
+    import json
+    import re
+
+    for match in reversed(re.findall(r"\{[^{}]*\}", raw or "")):
+        try:
+            return json.loads(match)
+        except ValueError:
+            continue
+    return None
+
+
+def render_map(mapper, numbered, positions, path, px_per_cell=6):
+    """Top-down image of the explored part of the map: free white, obstacles black, unknown grey, numbered frontiers
+    (red), robots (blue, labelled R<i>)."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    from .mapping import FREE, OCCUPIED
+
+    known = np.argwhere(mapper.grid != 0)
+    if len(known) == 0:
+        known = np.array([mapper.index(0, 0)])
+    x0, y0 = known.min(0) - 5
+    x1, y1 = known.max(0) + 6
+    x0, y0 = max(int(x0), 0), max(int(y0), 0)
+    grid = mapper.grid[x0:x1, y0:y1]
+    rgb = np.full(grid.shape + (3,), 150, dtype=np.uint8)
+    rgb[grid == FREE] = 255
+    rgb[grid == OCCUPIED] = 0
+    # image rows = -y (north up), columns = x
+    image = Image.fromarray(np.transpose(rgb, (1, 0, 2))[::-1]).resize(
+        (grid.shape[0] * px_per_cell, grid.shape[1] * px_per_cell), Image.NEAREST)
+    draw = ImageDraw.Draw(image)
+
+    def to_px(x, y):
+        ix, iy = mapper.index(x, y)
+        return ((ix - x0 + 0.5) * px_per_cell, (grid.shape[1] - (iy - y0) - 0.5) * px_per_cell)
+
+    for number, (centroid, _, _) in numbered.items():
+        cx, cy = to_px(*centroid)
+        draw.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), fill=(220, 30, 30))
+        draw.text((cx - 4, cy - 6), str(number), fill=(255, 255, 255))
+    for duck, (x, y) in positions.items():
+        cx, cy = to_px(x, y)
+        draw.ellipse((cx - 7, cy - 7, cx + 7, cy + 7), fill=(30, 80, 230))
+        draw.text((cx + 9, cy - 6), f"R{duck}", fill=(30, 80, 230))
+    image.save(path)
 
 
 def geodesic_field(mapper, position, inflate_m):

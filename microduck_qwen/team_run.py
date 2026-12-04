@@ -118,7 +118,10 @@ def run_team_episode(directory, info, instruction, colour, shared, arm, ducks, s
 
     directory.mkdir(parents=True, exist_ok=True)
     team = Team(directory, ducks)
-    coordinator = ARMS[arm](ducks, seed)
+    workdir = directory / "coordination"
+    workdir.mkdir(exist_ok=True)
+    coordinator = ARMS[arm](ducks, seed, vlm=shared, workdir=workdir)
+    coordinator.colour = colour
     specs = [{"action": "explore", "color": colour}, {"teacher_nearest": colour}]
     meta = {"color": colour, "tail": "none", "kind": "team_find", "arm": arm, "ducks": ducks}
     results, threads = [None] * ducks, []

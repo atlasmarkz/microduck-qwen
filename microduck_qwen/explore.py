@@ -137,8 +137,12 @@ class Explorer:
                 if not any(math.hypot(x - sx, y - sy) < SAME_BALL_M for sx, sy in self.suspects + self.checked):
                     self.suspects.append((float(x), float(y)))
         seen = visible_targets(frame, color) if color else []
-        if seen and self.team is not None:
-            self.team.sighted(self.duck, color)
+        if self.team is not None:
+            target = color or getattr(self.team, "colour", None)
+            if target:
+                self.team.observe(self.duck, frame, target)
+            if seen:
+                self.team.sighted(self.duck, color)
         return seen
 
     def scan(self, color=None):

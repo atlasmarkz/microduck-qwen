@@ -36,6 +36,13 @@ user one by one; "default" marks technical choices proposed here and open to cha
 | DM³-Nav | Kashiri et al. 2026 (HM3D-M³) | own | decentralised intent broadcast: claims and sightings exchanged, no central planner |
 | VLFM | Yokoyama et al. 2024 (HM3D-M³) | shared | value-map frontier choice, Qwen as the scorer in place of BLIP-2, independent decisions |
 
+Multi-SemExp training (agreed 2026-12-04): SemExp's learned part is its global policy, which sees only the top-down
+map and outputs a long-term goal; RL needs about a million steps and full MuJoCo runs at real time. The global policy
+is therefore trained with PPO in a 2-D top-down version of the same procedural worlds (same room layouts and ball
+placement, same depth field of view and map representation, simplified grid motion), on training seeds
+124000–124999 only, then frozen and evaluated in full MuJoCo like every other method; each duck runs it on the shared
+map (Multi-SemExp as in Co-NavGPT's baseline). The adaptation is disclosed.
+
 Dropped: EGO-Swarm (an aerial swarm trajectory planner, not a goal-allocation method).
 Planner (agreed 2026-12-04): every duck in every arm uses the frozen Qwen3-VL-4B with the termination rules (no LoRA).
 As in the related work (Co-NavGPT, MCoCoNav, DM³-Nav, HM3D-M³ all keep one frozen, training-free VLM fixed across the

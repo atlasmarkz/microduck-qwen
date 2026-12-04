@@ -1,0 +1,382 @@
+"""Multi-SemExp baseline (MULTIAGENT-DESIGN.md section 3): SemExp's learned global policy, trained with PPO in a 2-D
+top-down version of the benchmark's procedural worlds, then frozen and run by every duck on the team's shared map.
+
+SemExp (Chaplot et al., NeurIPS 2020) = semantic mapping + a learned global policy that picks a long-term goal on the
+top-down map every 25 local steps + a deterministic local planner. Only the global policy is learned, and it only ever
+sees the top-down map, so it is trained here on a 2-D rendition of the same worlds (`vision_world.make_world`, same
+target-colour rule as the team task, training seeds 124000-124999):
+
+- map: 0.1 m grid, UNKNOWN / FREE / OCCUPIED as `mapping.OccupancyMap`; depth rays over the robot camera's 97 deg field
+  of view to 4 m (the harness's mapping range);
+- target seen: a target-colour ball within 3 m, inside the field of view, not occluded;
+- local planner: shortest path on the known map with unknown space treated as free (as SemExp's FMM planner), 0.25 m
+  per local step, heading along the motion;
+- global policy input: start-centred +-7.2 m window at 0.2 m (72 x 72): obstacles, explored, own position, own
+  trajectory; output: a long-term goal on a 12 x 12 grid over the window (a categorical stand-in for SemExp's Gaussian
+  goal); reward: decrease of the geodesic distance to the nearest target ball + 2.5 when it is seen (SemExp's reward).
+
+    python -X utf8 -m microduck_qwen.semexp train --out adapters/semexp-v1 --updates 600
+    python -X utf8 -m microduck_qwen.semexp eval --policy adapters/semexp-v1/policy.pt --seeds 125000 --count 20
+"""
+
+import argparse
+import heapq
+import json
+import math
+from pathlib import Path
+import random
+import time
+
+import numpy as np
+
+UNKNOWN, FREE, OCCUPIED = 0, 1, 2
+CELL = 0.10
+HALF_WINDOW_M = 7.2
+OBS_CELL = 0.20
+OBS = int(2 * HALF_WINDOW_M / OBS_CELL)          # 72
+GOAL_GRID = 12
+HFOV = math.radians(97.0)
+RANGE_M = 4.0
+SEE_M = 3.0
+BODY_M = 0.19                                     # robot radius 0.14 m + 0.05 m margin for traversability
+STEP_M = 0.25
+LOCAL_STEPS = 25
+MAX_GLOBAL = 20
+SEEN_BONUS = 2.5
+TRAIN_SEEDS = (124000, 125000)
+
+
+def unique_target(scene, rng):
+    from .team_run import unique_target as rule
+    return rule(scene, rng)
+
+
+def segment_distance(px, py, x1, y1, x2, y2):
+    dx, dy = x2 - x1, y2 - y1
+    n = dx * dx + dy * dy
+    t = np.clip(((px - x1) * dx + (py - y1) * dy) / n, 0, 1) if n > 0 else 0
+    return np.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+
+
+class World:
+    """True geometry of one layout on a start-centred grid."""
+
+    def __init__(self, seed):
+        from .vision_world import make_world
+
+        self.seed = seed
+        self.scene = make_world(seed, (2, 2), 1.0)
+        rng = random.Random(seed)
+        self.colour = unique_target(self.scene, rng)
+        self.n = int(2 * HALF_WINDOW_M / CELL)
+        xs = -HALF_WINDOW_M + (np.arange(self.n) + 0.5) * CELL
+        self.cx, self.cy = np.meshgrid(xs, xs, indexing="ij")
+        clearance = np.full(self.cx.shape, np.inf)
+        x0, x1, y0, y1 = self.scene["bounds"]
+        outside = (self.cx < x0) | (self.cx > x1) | (self.cy < y0) | (self.cy > y1)
+        for w in self.scene["walls"]:
+            clearance = np.minimum(clearance, segment_distance(self.cx, self.cy, w["x1"], w["y1"], w["x2"], w["y2"]) - w["thickness"] / 2)
+        for o in self.scene["obstacles"] + list(self.scene["objects"].values()):
+            clearance = np.minimum(clearance, np.hypot(self.cx - o["x"], self.cy - o["y"]) - o["radius"])
+        self.solid = (clearance <= 0) | outside
+        self.free = (clearance >= BODY_M) & ~outside
+        self.targets = [(o["x"], o["y"]) for o in self.scene["objects"].values()
+                        if o.get("shape", "sphere") == "sphere" and o["color"] == self.colour]
+        self.target_cells = {self.cell(x, y) for x, y in self.targets}
+        self.goal_field = self._field([self.nearest_free(*self.cell(x, y)) for x, y in self.targets], self.free)
+
+    def cell(self, x, y):
+        return (min(max(int((x + HALF_WINDOW_M) / CELL), 0), self.n - 1), min(max(int((y + HALF_WINDOW_M) / CELL), 0), self.n - 1))
+
+    def nearest_free(self, i, j):
+        free = np.argwhere(self.free)
+        k = int(np.hypot(free[:, 0] - i, free[:, 1] - j).argmin())
+        return int(free[k, 0]), int(free[k, 1])
+
+    def _field(self, sources, passable):
+        dist = np.full(passable.shape, np.inf)
+        queue = []
+        for s in sources:
+            dist[s] = 0.0
+            queue.append((0.0, s))
+        heapq.heapify(queue)
+        while queue:
+            d, (i, j) = heapq.heappop(queue)
+            if d > dist[i, j]:
+                continue
+            for di, dj, w in ((1, 0, 1), (-1, 0, 1), (0, 1, 1), (0, -1, 1), (1, 1, 1.414), (1, -1, 1.414), (-1, 1, 1.414), (-1, -1, 1.414)):
+                a, b = i + di, j + dj
+                if 0 <= a < self.n and 0 <= b < self.n and passable[a, b] and d + w * CELL < dist[a, b]:
+                    dist[a, b] = d + w * CELL
+                    heapq.heappush(queue, (dist[a, b], (a, b)))
+        return dist
+
+
+class Agent:
+    """One robot's map and pose in a World."""
+
+    def __init__(self, world, x=0.0, y=0.0, heading=0.0, shared_map=None):
+        self.world = world
+        self.map = shared_map if shared_map is not None else np.zeros((world.n, world.n), dtype=np.uint8)
+        self.x, self.y, self.heading = x, y, heading
+        self.trajectory = np.zeros((world.n, world.n), dtype=bool)
+        self.seen = False
+        self.look()
+
+    def look(self):
+        """Depth rays over the field of view; returns True when a target ball is seen."""
+        w = self.world
+        angles = self.heading + np.linspace(-HFOV / 2, HFOV / 2, 65)
+        ranges = np.arange(CELL / 2, RANGE_M, CELL / 2)
+        for a in angles:
+            ca, sa = math.cos(a), math.sin(a)
+            for r in ranges:
+                i, j = w.cell(self.x + r * ca, self.y + r * sa)
+                if w.solid[i, j]:
+                    self.map[i, j] = OCCUPIED
+                    if (i, j) in w.target_cells and r <= SEE_M:
+                        self.seen = True
+                    break
+                if self.map[i, j] != OCCUPIED:
+                    self.map[i, j] = FREE
+        self.trajectory[w.cell(self.x, self.y)] = True
+        for tx, ty in w.targets:  # a ball's centre cell may be inside the solid margin: check line of sight directly
+            dist = math.hypot(tx - self.x, ty - self.y)
+            off = abs((math.atan2(ty - self.y, tx - self.x) - self.heading + math.pi) % (2 * math.pi) - math.pi)
+            if dist <= SEE_M and off <= HFOV / 2 and self._clear(tx, ty):
+                self.seen = True
+        return self.seen
+
+    def _clear(self, tx, ty):
+        w = self.world
+        steps = max(2, int(math.hypot(tx - self.x, ty - self.y) / (CELL / 2)))
+        for k in range(1, steps - 2):
+            x = self.x + (tx - self.x) * k / steps
+            y = self.y + (ty - self.y) * k / steps
+            if w.solid[w.cell(x, y)] and w.cell(x, y) not in w.target_cells:
+                return False
+        return True
+
+    def walk_towards(self, gx, gy, steps=LOCAL_STEPS):
+        """SemExp's local planner: shortest path on the known map with unknown treated as free; 0.25 m per step."""
+        w = self.world
+        passable = (self.map != OCCUPIED) & w.free   # a real collision always stops motion (true free space)
+        start = w.cell(self.x, self.y)
+        goal = w.cell(gx, gy)
+        if not passable[goal]:
+            free = np.argwhere(passable)
+            k = int(np.hypot(free[:, 0] - goal[0], free[:, 1] - goal[1]).argmin())
+            goal = (int(free[k, 0]), int(free[k, 1]))
+        field = w._field([goal], passable | (np.arange(w.n)[:, None] == start[0]) & (np.arange(w.n)[None, :] == start[1]))
+        for _ in range(steps):
+            i, j = w.cell(self.x, self.y)
+            if not math.isfinite(field[i, j]) or field[i, j] < STEP_M / 2:
+                break
+            best, here = None, field[i, j]
+            for a in range(-3, 4):
+                for b in range(-3, 4):
+                    p, q = i + a, j + b
+                    if 0 <= p < w.n and 0 <= q < w.n and math.isfinite(field[p, q]):
+                        gain = here - field[p, q] - 0.0 * math.hypot(a, b)
+                        if math.hypot(a, b) * CELL <= STEP_M + 1e-6 and (best is None or gain > best[0]):
+                            best = (gain, p, q)
+            if best is None or best[0] <= 0:
+                break
+            _, p, q = best
+            nx, ny = -HALF_WINDOW_M + (p + 0.5) * CELL, -HALF_WINDOW_M + (q + 0.5) * CELL
+            self.heading = math.atan2(ny - self.y, nx - self.x)
+            self.x, self.y = nx, ny
+            if self.look():
+                break
+
+
+def observation(agent, others=()):
+    """4 x 72 x 72 start-centred window: obstacles, explored, own position, own trajectory (max-pooled 2 x 2)."""
+    m = agent.map
+    k = int(OBS_CELL / CELL)
+    def pool(a):
+        return a.reshape(OBS, k, OBS, k).max(axis=(1, 3)).astype(np.float32)
+    position = np.zeros_like(agent.trajectory)
+    i, j = agent.world.cell(agent.x, agent.y)
+    position[max(i - 2, 0):i + 3, max(j - 2, 0):j + 3] = True
+    return np.stack([pool(m == OCCUPIED), pool(m != UNKNOWN), pool(position), pool(agent.trajectory)])
+
+
+def goal_xy(action):
+    gi, gj = divmod(int(action), GOAL_GRID)
+    span = 2 * HALF_WINDOW_M / GOAL_GRID
+    return (-HALF_WINDOW_M + (gi + 0.5) * span, -HALF_WINDOW_M + (gj + 0.5) * span)
+
+
+class Episode:
+    def __init__(self, seed):
+        self.world = World(seed)
+        self.agent = Agent(self.world)
+        self.steps = 0
+        i, j = self.world.cell(0, 0)
+        self.distance = self.world.goal_field[self.world.nearest_free(i, j)]
+
+    def step(self, action):
+        self.agent.walk_towards(*goal_xy(action))
+        self.steps += 1
+        i, j = self.world.cell(self.agent.x, self.agent.y)
+        d = self.world.goal_field[i, j] if math.isfinite(self.world.goal_field[i, j]) else self.distance
+        reward = (self.distance - d) + (SEEN_BONUS if self.agent.seen else 0.0)
+        self.distance = d
+        done = self.agent.seen or self.steps >= MAX_GLOBAL
+        return observation(self.agent), reward, done
+
+
+def policy_network():
+    import torch.nn as nn
+
+    return nn.Sequential(
+        nn.Conv2d(4, 32, 3, stride=2, padding=1), nn.ReLU(),
+        nn.Conv2d(32, 64, 3, stride=2, padding=1), nn.ReLU(),
+        nn.Conv2d(64, 64, 3, stride=2, padding=1), nn.ReLU(),
+        nn.Conv2d(64, 32, 3, stride=1, padding=1), nn.ReLU(),
+        nn.Flatten(), nn.Linear(32 * 9 * 9, 256), nn.ReLU(), nn.Linear(256, GOAL_GRID * GOAL_GRID + 1))
+
+
+def act(net, obs, device, greedy=False):
+    import torch
+
+    with torch.no_grad():
+        out = net(torch.as_tensor(obs[None], device=device))
+        logits, value = out[0, :-1], out[0, -1]
+        dist = torch.distributions.Categorical(logits=logits)
+        action = logits.argmax() if greedy else dist.sample()
+        return int(action), float(dist.log_prob(action)), float(value)
+
+
+def train(out, updates=600, envs=8, horizon=8, seed=0, lr=2.5e-4):
+    """PPO (clip 0.2, GAE 0.95, gamma 0.99) over global steps; layouts drawn from the training seeds."""
+    import torch
+
+    out.mkdir(parents=True, exist_ok=True)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    torch.manual_seed(seed)
+    rng = random.Random(seed)
+    net = policy_network().to(device)
+    opt = torch.optim.Adam(net.parameters(), lr=lr)
+
+    def new_episode():
+        while True:
+            s = rng.randrange(*TRAIN_SEEDS)
+            try:
+                if World(s).colour is not None:
+                    return Episode(s)
+            except ValueError:
+                continue
+
+    episodes = [new_episode() for _ in range(envs)]
+    obs = [observation(e.agent) for e in episodes]
+    log, finished, started = [], [], time.time()
+    for update in range(updates):
+        batch = []
+        for _ in range(horizon):
+            for k, e in enumerate(episodes):
+                a, lp, v = act(net, obs[k], device)
+                nobs, r, done = e.step(a)
+                batch.append((k, obs[k], a, lp, v, r, done))
+                if done:
+                    finished.append({"seen": e.agent.seen, "steps": e.steps})
+                    episodes[k] = new_episode()
+                    nobs = observation(episodes[k].agent)
+                obs[k] = nobs
+        # GAE per environment
+        advantages, returns = {}, {}
+        for k in range(envs):
+            items = [(i, b) for i, b in enumerate(batch) if b[0] == k]
+            _, _, last_v = act(net, obs[k], device)
+            gae, next_v = 0.0, last_v
+            for i, (_, _, _, _, v, r, done) in reversed(items):
+                next_v = 0.0 if done else next_v
+                delta = r + 0.99 * next_v - v
+                gae = delta + 0.99 * 0.95 * (0.0 if done else gae)
+                advantages[i], returns[i] = gae, gae + v
+                next_v = v
+        idx = list(range(len(batch)))
+        o = torch.as_tensor(np.stack([batch[i][1] for i in idx]), device=device)
+        a = torch.as_tensor([batch[i][2] for i in idx], device=device)
+        old_lp = torch.as_tensor([batch[i][3] for i in idx], device=device)
+        adv = torch.as_tensor([advantages[i] for i in idx], device=device, dtype=torch.float32)
+        ret = torch.as_tensor([returns[i] for i in idx], device=device, dtype=torch.float32)
+        adv = (adv - adv.mean()) / (adv.std() + 1e-8)
+        for _ in range(4):
+            out_ = net(o)
+            dist = torch.distributions.Categorical(logits=out_[:, :-1])
+            ratio = torch.exp(dist.log_prob(a) - old_lp)
+            loss = (-torch.min(ratio * adv, ratio.clamp(0.8, 1.2) * adv).mean()
+                    + 0.5 * (out_[:, -1] - ret).pow(2).mean() - 0.01 * dist.entropy().mean())
+            opt.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(net.parameters(), 0.5)
+            opt.step()
+        if (update + 1) % 20 == 0:
+            recent = finished[-100:]
+            entry = {"update": update + 1, "episodes": len(finished), "seen_rate": round(sum(f["seen"] for f in recent) / max(len(recent), 1), 3),
+                     "mean_global_steps": round(sum(f["steps"] for f in recent) / max(len(recent), 1), 2), "minutes": round((time.time() - started) / 60, 1)}
+            log.append(entry)
+            print(json.dumps(entry), flush=True)
+            torch.save(net.state_dict(), out / "policy.pt")
+            (out / "training_log.json").write_text(json.dumps(log, indent=2))
+    torch.save(net.state_dict(), out / "policy.pt")
+    (out / "training_log.json").write_text(json.dumps(log, indent=2))
+    (out / "README.md").write_text(
+        "SemExp-style global policy for the Multi-SemExp baseline (microduck_qwen/semexp.py), PPO on 2-D renditions of "
+        f"training seeds {TRAIN_SEEDS[0]}-{TRAIN_SEEDS[1] - 1}; {updates} updates x {envs} envs x {horizon} global steps.\n")
+    return net
+
+
+def load_policy(path):
+    import torch
+
+    net = policy_network()
+    net.load_state_dict(torch.load(path, map_location="cpu"))
+    return net.eval()
+
+
+def evaluate(policy_path, seeds, count, greedy=True, baseline=None):
+    """2-D success rate within MAX_GLOBAL global steps (sanity check only; benchmark numbers come from MuJoCo)."""
+    net = load_policy(policy_path) if policy_path else None
+    seen, done, seed = 0, 0, seeds
+    rng = random.Random(0)
+    while done < count:
+        if World(seed).colour is None:
+            seed += 1
+            continue
+        e = Episode(seed)
+        obs = observation(e.agent)
+        while True:
+            a = act(net, obs, "cpu", greedy)[0] if net is not None else rng.randrange(GOAL_GRID * GOAL_GRID)
+            obs, _, finished = e.step(a)
+            if finished:
+                break
+        seen += e.agent.seen
+        done += 1
+        seed += 1
+    return seen / count
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    t = sub.add_parser("train")
+    t.add_argument("--out", type=Path, required=True)
+    t.add_argument("--updates", type=int, default=600)
+    t.add_argument("--envs", type=int, default=8)
+    e = sub.add_parser("eval")
+    e.add_argument("--policy", type=Path)
+    e.add_argument("--seeds", type=int, default=125000)
+    e.add_argument("--count", type=int, default=20)
+    args = parser.parse_args()
+    if args.command == "train":
+        train(args.out, args.updates, args.envs)
+    else:
+        print(json.dumps({"policy": str(args.policy) if args.policy else "random goals",
+                          "seen_rate": evaluate(args.policy, args.seeds, args.count)}))
+
+
+if __name__ == "__main__":
+    main()
