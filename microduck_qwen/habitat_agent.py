@@ -42,7 +42,7 @@ APPROACH_M = 0.8
 INFLATE_M = 0.25                    # agent radius 0.18 m + margin
 FLOOR_Z, CEILING_Z = 0.15, 1.6      # points between these heights above the floor are obstacles
 MAX_RANGE_M = 4.5
-MAX_DECISIONS = 10
+MAX_DECISIONS = 30                  # the 500-step episode limit is the binding budget
 TURN_TOLERANCE_DEG = 20.0
 FRONTIER_MIN_M = 1.0
 COMPASS_SIGN = 1.0                  # +1 if turn_left increases the compass (verified in the first debug run)
@@ -222,7 +222,8 @@ class Map:
         sizes = ndimage.sum(frontier, labels, range(1, n + 1))
         keep = np.isin(labels, [k + 1 for k, s in enumerate(sizes) if s >= 8])
         out = np.zeros((self.n, self.n), bool)
-        out[win] = keep & ndimage.binary_dilation(passable[win], iterations=2)
+        # The robot cannot stand on a frontier cell next to a wall; it goes to a passable cell next to the frontier.
+        out[win] = passable[win] & ndimage.binary_dilation(keep, iterations=3)
         return out
 
 
@@ -242,8 +243,8 @@ class Detector:
         """Masks (bool H x W) and scores of detections of the goal category with score >= DETECT_SCORE."""
         torch = self.torch
         self.calls += 1
-        with torch.inference_mode():
-            x = torch.from_numpy(rgb).cuda().permute(2, 0, 1).float() / 255
+        with torch.inference_mode(), torch.autocast("cuda", dtype=torch.float16):
+            x = torch.from_numpy(rgb.copy()).cuda().permute(2, 0, 1).float() / 255
             out = self.model([x])[0]
         want = GOAL_TO_COCO[goal]
         found = []
@@ -320,7 +321,7 @@ class Episode:
                 return "found"
             x, y, yaw = pose(self.obs)
             field, mcp, passable = self.map.costs(x, y)
-            targets = goal_cells(passable) if callable(goal_cells) else goal_cells
+            targets = goal_cells(passable, field) if callable(goal_cells) else goal_cells
             if not targets.any():
                 return "no target cells"
             reach = np.where(targets, field, np.inf)
@@ -367,7 +368,7 @@ class Episode:
             x, y, _ = pose(self.obs)
             i0, j0 = self.map.index(x, y)
             far = np.hypot(ii - i0, jj - j0) * CELL >= FRONTIER_MIN_M
-            result = self.follow(lambda passable: self.map.frontiers(passable) & far & ~self.reached,
+            result = self.follow(lambda passable, field: self.map.frontiers(passable) & far & ~self.reached,
                                  stop_when_seen=True)
             if result in ("found", "steps exhausted", "step budget"):
                 break
@@ -387,22 +388,41 @@ class Episode:
         return result
 
     def approach(self):
+        """Walk to a reachable cell within APPROACH_M of the goal estimate, then face it. While no such cell is reachable
+        (the space next to the goal is still unknown), walk to the reachable cell closest to the goal, observe, repeat."""
         if self.target is None:
             return "no detected target"
-        tx, ty = self.target
         n = self.map.n
         ii, jj = np.mgrid[0:n, 0:n]
-        cx, cy = (ii - n // 2) * CELL, (jj - n // 2) * CELL
-        ring = np.hypot(cx - tx, cy - ty) <= APPROACH_M
-        result = self.follow(lambda passable: ring & passable)
-        if result == "arrived":
-            self.turn_towards(tx, ty)
-            return "arrived"
-        return result
+        best = math.inf
+        for _ in range(8):
+            if self.done:
+                return "steps exhausted"
+            tx, ty = self.target                 # refined by every new detection on the way
+            dist = np.hypot((ii - n // 2) * CELL - tx, (jj - n // 2) * CELL - ty)
+            x, y, _ = pose(self.obs)
+            field, _, passable = self.map.costs(x, y)
+            reachable = passable & np.isfinite(field)
+            if not reachable.any():
+                return "unreachable"
+            closest = float(dist[reachable].min())
+            limit = max(APPROACH_M, closest + 0.05)
+            result = self.follow(lambda passable, field: passable & np.isfinite(field) & (dist <= limit))
+            if result not in ("arrived",):
+                return result
+            if closest <= APPROACH_M:
+                self.turn_towards(tx, ty)
+                return "arrived"
+            if closest > best - 0.1:             # no progress towards the goal
+                return "unreachable"
+            best = closest
+            self.turn_towards(tx, ty)            # look at the goal to map the space around it
+        return "unreachable"
 
 
 # ---- planner -------------------------------------------------------------------------------------------------------
 SKILLS = ("look_around", "explore", "approach", "stop")
+FAILURES = ("unreachable", "no frontier", "no target cells", "no detected target", "goal not detected")
 
 
 def prompt(goal, memory):
@@ -425,7 +445,8 @@ def prompt(goal, memory):
 
 
 def violation(action, memory, tr=True):
-    """Termination rules: after a verified approach only stop; after explore found the goal, no explore/look_around."""
+    """Termination rules (TR): after a verified approach only stop; after explore/look_around found the goal, no further
+    search; no immediate repeat of a skill that just failed."""
     if not tr or not memory:
         return None
     last = memory[-1]
@@ -507,6 +528,7 @@ def run_episode(sim, detector, planner, index, out_dir):
     metrics = sim.call(op="metrics")
     return {"index": index, "episode_id": ep.obs["episode_id"], "scene": ep.obs["scene_id"], "goal": ep.goal,
             "metrics": metrics, "stopped": stopped, "steps": len(ep.actions), "decisions": decisions,
+            "target": ep.target, "target_score": ep.target_score, "final_pose": list(pose(ep.obs)),
             "detector_calls": detector.calls, "wall_s": round(time.perf_counter() - started, 1)}
 
 
