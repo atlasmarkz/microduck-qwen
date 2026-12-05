@@ -12,6 +12,8 @@ AMENDMENT-1.
 - All ducks start in the start room in a side-by-side row (`sim_native.spawn_slots`); duck 0 at the single-agent start.
 - Each duck runs the deployed single-agent loop (frozen Qwen3-VL-4B + termination rules, at most 5 decisions); one
   shared model. The first `stop` / `done` of any duck is the team's declaration; teammates are then cancelled.
+- A fall fails the episode (PROTOCOL.md section 2). All ducks share one physics world, so a fall stops the simulator
+  for the whole team: the episode is recorded (`team.json` "fell") and scored as a failure, never re-run.
 
 ## 2. Methods and team sizes
 
@@ -19,7 +21,10 @@ AMENDMENT-1.
 - K = 2: Independent, Greedy, Cost-Utility, Random Sample on Map, Multi-SemExp, Co-NavGPT, MCoCoNav, DM3-Nav, VLFM.
 - K = 3 and K = 4: Independent plus the two best methods at K = 2 on the development set (selection rule in 4).
 - Implementations: `microduck_qwen/coordination.py`; Multi-SemExp policy: `experiments/benchmark-v1/semexp-v2/policy.pt`
-  (frozen before any development run that selects methods).
+  (frozen before any development run that selects methods). Its long-term goals are sampled from the policy, as SemExp
+  does at test time, from a generator seeded with the episode seed.
+- Development selection result (2026-12-05, `experiments/benchmark-v1/multi/dev-select/`): every K = 2 method reached
+  10/10; by MSPL the top two are DM3-Nav (0.651) and Cost-Utility (0.626). K = 3/4: Independent, DM3-Nav, Cost-Utility.
 
 ## 3. Metrics (`team_score.py`)
 
@@ -43,6 +48,7 @@ the same layouts with Holm correction across the K = 2 method family; 3 repeats 
 
 ## 6. Platform
 
-Colab Linux T4 (AMENDMENT-2). Episodes per runtime in parallel only if the parallel measurement (planned after
+Held-out runs: Colab Linux T4 (AMENDMENT-2). Development runs (method selection) ran on the local Windows machine
+(RTX 3060), since the single Colab T4 session was running single-agent repeat 1. Episodes per runtime in parallel only if the parallel measurement (planned after
 single-agent repeat 1) shows an unchanged real-time factor and negligible VLM queue time; the degree of parallelism is
 then the same for every method and team size, and recorded per run.

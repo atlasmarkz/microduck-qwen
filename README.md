@@ -77,16 +77,16 @@ Standard embodied-navigation protocols replace the project's earlier metrics: su
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | Single duck (K=1 reference) | 7/10 | 0.45 | 0.45 | 89.0\* | – | – | - | n/a | n/a |
 | Independent | 10/10 | 0.60 | 0.57 | 105.8 | 0.06 | 79 | - | - | - |
-| Greedy frontier | 10/10 | 0.64 | 0.61 | 101.1 | 0.19 | 171 | - | - | - |
-| Cost-Utility | 10/10 | 0.67 | 0.63 | 94.1 | 0.12 | 40 | - | - | - |
-| Random sample on map | 10/10 | 0.59 | 0.56 | 106.0 | 0.13 | 51 | - | - | - |
-| Multi-SemExp (learned) | 10/10 | 0.58 | 0.55 | 115.4 | 0.17 | 54 | - | - | - |
-| Co-NavGPT (central VLM) | 10/10 | 0.66 | 0.62 | 107.6 | 0.12 | 127 | - | - | - |
-| MCoCoNav | 10/10 | 0.64 | 0.61 | 163.4 | 0.15 | 426 | - | - | - |
-| DM3-Nav | 10/10 | **0.68** | **0.65** | 94.7 | 0.08 | 3 | - | - | - |
-| VLFM (value map) | - | - | - | - | - | - | - | - | - |
+| Greedy frontier | 10/10 | 0.64 | 0.61 | 101.1 | 0.19 | 171 | - | n/a | n/a |
+| Cost-Utility ✓ | 10/10 | 0.67 | 0.63 | 94.1 | 0.12 | 40 | - | - | - |
+| Random sample on map | 10/10 | 0.59 | 0.56 | 106.0 | 0.13 | 51 | - | n/a | n/a |
+| Multi-SemExp (learned) | 10/10 | 0.58 | 0.55 | 115.4 | 0.17 | 54 | - | n/a | n/a |
+| Co-NavGPT (central VLM) | 10/10 | 0.66 | 0.62 | 107.6 | 0.12 | 127 | - | n/a | n/a |
+| MCoCoNav | 10/10 | 0.64 | 0.61 | 163.4 | 0.15 | 426 | - | n/a | n/a |
+| DM3-Nav ✓ | 10/10 | **0.68** | **0.65** | 94.7 | 0.08 | 3 | - | - | - |
+| VLFM (value map) | 10/10 | 0.57 | 0.55 | 124.0 | 0.16 | 200 | - | n/a | n/a |
 
-<sub>Status: dev method selection 9 of 10 done (VLFM re-running after a duck fall stopped its simulator; a fall fails the episode). Held-out (32 layouts from seed 130000, 3 repeats) waits for the multi-robot protocol to be frozen. Makespan is the mean over episodes with a successful declaration (\*K=1: its 7 successes). K=3/4 run only for Independent and the two best dev methods; the others will read n/a there.</sub>
+<sub>Status: dev method selection done. Every K=2 method reached 10/10, so the agreed rule (team SR, then MSPL) picks <b>DM3-Nav</b> and <b>Cost-Utility</b> (✓) to run with 3 and 4 ducks next to Independent. With 10 layouts the MSPL gaps are small; the held-out set (32 layouts from seed 130000, 3 repeats) waits for the multi-robot protocol to be frozen. VLFM's first dev attempt stopped when a duck fell on layout 125005 (the runner then crashed instead of scoring it); the runner now scores a fall as a failed episode and VLFM was re-run in full. Makespan is the mean over episodes with a successful declaration (\*K=1: its 7 successes).</sub>
 
 <table>
   <tr>
@@ -95,7 +95,7 @@ Standard embodied-navigation protocols replace the project's earlier metrics: su
   </tr>
   <tr>
     <td><sub><b>Single duck</b>, dev layout 125002: explores the wrong rooms and stops at the clearance guard without declaring; failure.</sub></td>
-    <td><sub><b>Two ducks, DM3-Nav</b> (the dev leader so far), same layout and instruction: duck 0 finds the red ball and stops; success, SPL 0.66, MSPL 0.62. This is DM3-Nav's median-MSPL dev episode, replayed from the logged poses (<code>python -m microduck_qwen.team_replay</code>), 8× speed.</sub></td>
+    <td><sub><b>Two ducks, DM3-Nav</b> (best dev MSPL), same layout and instruction: duck 0 finds the red ball and stops; success, SPL 0.66, MSPL 0.62. This is DM3-Nav's median-MSPL dev episode, replayed from the logged poses (<code>python -m microduck_qwen.team_replay</code>), 8× speed.</sub></td>
   </tr>
 </table>
 
