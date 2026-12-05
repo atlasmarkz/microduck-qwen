@@ -11,6 +11,11 @@ SIM=${HABITAT_SIM_VERSION:-0.3.3}
 PYVER=${PYVER:-3.9}   # habitat-sim 0.3.3 conda builds (headless, withbullet) exist for Python 3.9 only
 export MAMBA_ROOT_PREFIX=/content/mamba
 MM=/content/micromamba/bin/micromamba
+# Colab registers only Mesa's EGL vendor; habitat-sim's windowless EGL context needs the NVIDIA one to find the GPU.
+if [ -f /usr/lib64-nvidia/libEGL_nvidia.so.0 ] && ! ls /usr/share/glvnd/egl_vendor.d/*nvidia* > /dev/null 2>&1; then
+  mkdir -p /usr/share/glvnd/egl_vendor.d
+  echo '{"file_format_version": "1.0.0", "ICD": {"library_path": "/usr/lib64-nvidia/libEGL_nvidia.so.0"}}'     > /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+fi
 if [ ! -x "$MM" ]; then
   mkdir -p /content/micromamba
   curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C /content/micromamba bin/micromamba

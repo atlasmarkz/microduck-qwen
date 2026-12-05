@@ -41,7 +41,7 @@ for name, s in agent.sim_sensors.items():
     print("sensor", name, s.width, "x", s.height, "hfov", s.get("hfov"), "pos", list(s.position))
 print("lab sensors:", list(task.lab_sensors.keys()))
 
-env = habitat.Env(config=config)
+env = habitat.Env(config=config)  # needs the NVIDIA EGL vendor (hab_setup.sh)
 print("val episodes:", len(env.episodes), "| scenes:", len({e.scene_id for e in env.episodes}))
 cats = {}
 for e in env.episodes:
