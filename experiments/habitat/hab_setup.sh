@@ -20,7 +20,9 @@ if [ ! -x /content/mamba/envs/hab/bin/python ]; then
   $MM create -y -q -n hab -c conda-forge -c aihabitat "python=$PYVER" "habitat-sim=$SIM" withbullet headless
 fi
 PY=/content/mamba/envs/hab/bin/python
-$PY -m pip install -q "habitat-lab==$SIM" || $PY -m pip install -q "git+https://github.com/facebookresearch/habitat-lab.git@v$SIM#subdirectory=habitat-lab"
+# habitat-lab is not on PyPI under the plain version; install the tagged source, then restore habitat-sim's pinned Pillow.
+$PY -m pip install -q "git+https://github.com/facebookresearch/habitat-lab.git@v$SIM#subdirectory=habitat-lab"
+$PY -m pip install -q "pillow==10.4.0"
 $PY - <<'EOF'
 import importlib.metadata as m, habitat_sim
 print("habitat-sim", habitat_sim.__version__, "| habitat-lab", m.version("habitat-lab"), "| cuda", habitat_sim.cuda_enabled)
