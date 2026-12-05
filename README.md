@@ -69,29 +69,29 @@ Standard embodied-navigation protocols replace the project's earlier metrics: su
 | Skill-FT | Qwen3-VL-4B + LoRA | Skills | ✓ | ✗ | 85.4 | 50.2 | - | - |
 | Skill-FT + TR | Qwen3-VL-4B + LoRA | Skills | ✓ | ✓ | - | - | - | - |
 
-<sub>ZS = zero-shot (frozen VLM); FT = LoRA fine-tuned (`lang-v2`); TR = termination rules. †No VLM: executes the skill sequence implied by the task definition (oracle instruction parsing), isolating what the VLM adds. Primitive-ZS runs in held-out run 1 only. n = 48 dev ObjectNav episodes per method. Status: held-out runs not yet scored. Platform: local WSL2 Ubuntu, RTX 3060 ([AMENDMENT-3](experiments/benchmark-v1/AMENDMENT-3.md)); all three runs on that one platform, run 1 restarting after the 3×3 multi-robot method selection. A validation on 10 dev tasks gave 9/10 on Colab, Windows and WSL alike.</sub>
+<sub>ZS = zero-shot (frozen VLM); FT = LoRA fine-tuned (`lang-v2`); TR = termination rules. †No VLM: executes the skill sequence implied by the task definition (oracle instruction parsing), isolating what the VLM adds. Primitive-ZS runs in held-out run 1 only. n = 48 dev ObjectNav episodes per method. Status: held-out runs not yet scored. Platform: local WSL2 Ubuntu, RTX 3060 ([AMENDMENT-3](experiments/benchmark-v1/AMENDMENT-3.md)); all three runs on that one platform, run 1 in progress (started 2026-12-05). A validation on 10 dev tasks gave 9/10 on Colab, Windows and WSL alike.</sub>
 
-**Table 2. Multi-robot cooperative ObjectNav, MuJoCo** (K = team size). All robots start in the start room and search for the one ball colour present in exactly one other room; the first robot to stop declares for the team. Every method uses the same frozen Qwen3-VL-4B + TR per robot and differs only in coordination. Dev columns: 2×2 pilot, first 10 valid development layouts (seeds from 125000). Held-out: 3×3 rooms (house scale), 32 layouts from seed 130000.
+**Table 2. Multi-robot cooperative ObjectNav, MuJoCo** (K = team size). All robots start in the start room and search for the one ball colour present in exactly one other room; the first robot to stop declares for the team. Every method uses the same frozen Qwen3-VL-4B + TR per robot and differs only in coordination. Dev columns: 3×3 rooms (house scale), first 10 valid development layouts (seeds from 125000). Held-out: 3×3 rooms, 32 layouts from seed 130000.
 
 | Method | Dev SR (%) ↑ | Dev SPL (%) ↑ | Dev MSPL (%) ↑ | Makespan (s) ↓ | Redundancy ↓ | Inter-robot contacts ↓ | Held-out K=2 | K=3 | K=4 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | *Reference* | | | | | | | | | |
-| Single Agent (K=1) | 70.0 | 44.8 | 44.8 | 89.0\* | – | – | - | n/a | n/a |
+| Single Agent (K=1) | 40.0 | 28.8 | 28.8 | 142.7\* | – | – | - | n/a | n/a |
 | *No coordination* | | | | | | | | | |
-| Independent | 100.0 | 59.9 | 56.9 | 105.8 | **0.05** | 79 | - | - | - |
+| Independent | 80.0 | 46.0 | 43.7 | 176.7 | 0.13 | 63 | - | - | - |
 | *Classical frontier allocation* | | | | | | | | | |
-| Greedy Frontier [1] | 100.0 | 63.8 | 60.7 | 101.1 | 0.19 | 171 | - | - | - |
-| Cost-Utility [2] | 100.0 | 66.6 | 62.6 | **94.1** | 0.12 | 40 | - | - | - |
-| Random Sampling [3] | 100.0 | 59.1 | 56.0 | 106.0 | 0.13 | 51 | - | - | - |
+| Greedy Frontier [1] | 70.0 | 42.7 | 40.7 | 160.7 | 0.16 | 198 | - | n/a | n/a |
+| Cost-Utility [2] ✓ | **100.0** | **63.8** | **60.3** | 152.7 | 0.13 | 123 | - | - | - |
+| Random Sampling [3] | 60.0 | 33.8 | 32.8 | 147.0 | 0.16 | 121 | - | n/a | n/a |
 | *Learning-based* | | | | | | | | | |
-| Multi-SemExp [4] | 100.0 | 57.7 | 54.7 | 115.4 | 0.17 | 54 | - | - | - |
+| Multi-SemExp [4] ✓ | **100.0** | 54.7 | 51.3 | 198.1 | 0.12 | 77 | - | - | - |
 | *VLM-based* | | | | | | | | | |
-| Co-NavGPT [3] | 100.0 | 65.9 | 61.5 | 107.6 | 0.12 | 127 | - | - | - |
-| MCoCoNav [5] | 100.0 | 64.3 | 61.2 | 163.4 | 0.15 | 426 | - | - | - |
-| DM³-Nav [6] | 100.0 | **67.6** | **65.1** | 94.7 | 0.08 | **3** | - | - | - |
-| VLFM [7] | 100.0 | 57.1 | 54.8 | 124.0 | 0.16 | 200 | - | - | - |
+| Co-NavGPT [3] | 80.0 | 47.4 | 46.0 | 197.0 | 0.14 | 59 | - | n/a | n/a |
+| MCoCoNav [5] | 70.0 | 42.9 | 42.5 | 242.9 | 0.13 | 371 | - | n/a | n/a |
+| DM³-Nav [6] | 80.0 | 49.4 | 47.9 | **147.5** | **0.08** | **3** | - | n/a | n/a |
+| VLFM [7] | 80.0 | 49.5 | 47.6 | 160.2 | 0.17 | 272† | - | n/a | n/a |
 
-<sub>MSPL: success weighted by makespan-normalised path length [6, 8]. Makespan: simulated seconds to the team's declaration, mean over successful episodes (\*K=1: its 7 successes). Redundancy: overlap of the robots' visited 0.25 m cells. Inter-robot contacts: simulation steps with robot–robot contact. Baselines are re-implemented in the same harness with a shared frozen VLM (the original works use their own detectors/VLMs). Status: the 2×2 pilot reached 100% SR for every K=2 method, so the study moves to 3×3 rooms, following the house-scale setting of [3, 5, 8]; method selection for K=3/4 is being redone on 3×3 dev layouts and the held-out runs wait for the multi-robot protocol to be frozen. A fall fails the episode.</sub>
+<sub>MSPL: success weighted by makespan-normalised path length [6, 8]. Makespan: simulated seconds to the team's declaration, mean over successful episodes (\*K=1: its 4 successes). Redundancy: overlap of the robots' visited 0.25 m cells. Inter-robot contacts: simulation steps with robot–robot contact, mean per episode (†VLFM: 9 episodes; one robot fell on layout 125006, which fails that episode). ✓: the two methods selected for K=3/4 by the pre-registered rule (team SR, then MSPL; Independent always runs). Baselines are re-implemented in the same harness with a shared frozen VLM (the original works use their own detectors/VLMs). n = 10 layouts per method, so dev differences are indicative only. The 2×2 pilot, where every K=2 method reached 100% SR, is archived in `experiments/benchmark-v1/multi/dev-select/`. Held-out runs wait for the multi-robot protocol to be frozen.</sub>
 
 <sub>[1] Yamauchi, *Frontier-based exploration using multiple robots*, Agents 1998. [2] Burgard et al., *Coordinated multi-robot exploration*, IEEE T-RO 2005. [3] Yu et al., *Co-NavGPT: Multi-robot cooperative visual semantic navigation using vision language models*, arXiv 2023. [4] Chaplot et al., *Object goal navigation using goal-oriented semantic exploration*, NeurIPS 2020 (multi-robot variant as in [3]). [5] Shen et al., *Enhancing multi-robot semantic navigation through multimodal chain-of-thought score collaboration*, AAAI 2025. [6] *DM³-Nav: Decentralized multi-agent multimodal multi-object semantic navigation*, arXiv 2026. [7] Yokoyama et al., *VLFM: Vision-language frontier maps for zero-shot semantic navigation*, ICRA 2024. [8] *HM3D-M3: A benchmark for multi-agent, multi-modal, multi-object goal navigation*, arXiv 2026.</sub>
 
