@@ -3,12 +3,15 @@
 #
 #   bash experiments/habitat/conav_run.sh OUT_DIR NUM_AGENTS TASK_CONFIG [extra main.py args]
 #
-# TASK_CONFIG: a file name under experiments/habitat/conav_configs/ (copied into Co-NavGPT2/configs/) or one of
-# Co-NavGPT2's own configs. The Qwen server is started once and reused (port 8000).
+# TASK_CONFIG: one of Co-NavGPT2's configs, or multi_objectnav_hm3d_<split>.yaml, generated here from its
+# multi_objectnav_hm3d.yaml with only DATASET.SPLIT changed (nothing of theirs is stored in this repository).
+# The Qwen server is started once and reused (port 8000).
 set -u
 out=$1; agents=$2; task=$3; shift 3
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-cp -f "$repo"/experiments/habitat/conav_configs/*.yaml /content/Co-NavGPT2/configs/ 2>/dev/null || true
+for split in val_mini train; do
+  sed "s/^  SPLIT: val$/  SPLIT: $split/" /content/Co-NavGPT2/configs/multi_objectnav_hm3d.yaml     > /content/Co-NavGPT2/configs/multi_objectnav_hm3d_$split.yaml
+done
 if ! curl -s -o /dev/null -X POST http://127.0.0.1:8000/v1/chat/completions -d '{}' ; then
   (cd "$repo" && nohup python3 -u experiments/habitat/qwen_openai_server.py --port 8000 > /content/qwen-server.log 2>&1 &)
   for _ in $(seq 1 120); do grep -q "QWEN SERVER READY" /content/qwen-server.log 2>/dev/null && break; sleep 5; done
