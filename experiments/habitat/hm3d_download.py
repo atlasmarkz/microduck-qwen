@@ -46,8 +46,11 @@ def main():
         d.mkdir(parents=True, exist_ok=True)
     for name in FILES:
         fetch(MATTERPORT + name, cache / name, auth)
+        # Scene folders go under val/ (episodes reference hm3d_v0.2/val/<scene>/...); dataset configs stay at the root.
+        target = scenes if "configs" in name else scenes / "val"
+        target.mkdir(parents=True, exist_ok=True)
         with tarfile.open(cache / name) as tar:
-            tar.extractall(scenes, filter="data")
+            tar.extractall(target, filter="data")
     del auth
     episodes = ROOT / "datasets/objectnav/hm3d/v2"
     if not (episodes / "val").exists():
