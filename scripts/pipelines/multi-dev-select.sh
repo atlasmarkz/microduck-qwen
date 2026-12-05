@@ -4,7 +4,8 @@
 # Resumable: a finished method leaves DONE in its output directory and is skipped on the next start.
 set -u
 PY=${PY:-.venv/Scripts/python}
-root=${ROOT:-runs/multi-dev/select}
+WORLD=${WORLD:-3 3}   # rooms (classic house scale); the 2x2 pilot ran with WORLD="2 2" ROOT=runs/multi-dev/select
+root=${ROOT:-runs/multi-dev/select-${WORLD// /x}}
 PORT=${PORT:-7931}
 export MICRODUCK_TERMINATION=1
 mkdir -p "$root"
@@ -15,7 +16,7 @@ for entry in "${runs[@]}"; do
   out="$root/$2-k$1"
   if [ -f "$out/DONE" ]; then continue; fi
   if [ -d "$out" ]; then mv "$out" "$out-partial-$(date +%s)"; fi
-  "$PY" -X utf8 -u -m microduck_qwen.team_run --ducks "$1" --arm "$2" --seeds 125000 --count 10 \
+  "$PY" -X utf8 -u -m microduck_qwen.team_run --ducks "$1" --arm "$2" --seeds 125000 --count 10 --world $WORLD \
     --output "$out" --port "$PORT" > "$out.log" 2>&1
   status=$?
   [ $status -eq 0 ] && touch "$out/DONE"

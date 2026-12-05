@@ -23,5 +23,10 @@ cd /content/microduck-qwen
 [ -x .venv/bin/python ] || uv venv -q --seed --python 3.13 .venv
 snap=.cache/vlm-torch-hub/models--Qwen--Qwen3-VL-4B-Instruct
 if [ ! -d "$snap" ]; then mkdir -p .cache/vlm-torch-hub; cp -r "$win/$snap" "$snap"; fi
+# colab_setup.py keeps the runtime's own torch/torchvision; pin the Colab runtime's versions so both platforms match.
+.venv/bin/python -m pip install -q "torch==2.14.1+cu130" "torchvision==0.29.1+cu130" --index-url https://download.pytorch.org/whl/cu130
 BENCH_COMMIT=$commit .venv/bin/python -u experiments/benchmark-v1/colab_setup.py
+.venv/bin/python -m pip install -q "numpy==2.4.6" "pillow==11.3.0"
+# GPU rendering in WSL2: headless EGL through Mesa's D3D12 driver (otherwise EGL falls back to llvmpipe).
+echo "run with: EGL_PLATFORM=surfaceless GALLIUM_DRIVER=d3d12 MUJOCO_GL=egl"
 echo "WSL SETUP DONE $(git rev-parse --short HEAD) $(.venv/bin/python --version)"
