@@ -53,7 +53,8 @@ def score_team(team_dir, scene):
     team_d_star = min(d_stars) if d_stars else None
     if declaration is not None:
         who = per[declaration["duck"]]
-        success = bool(who.get("find_success")) and who.get("terminal") is not None and not who.get("fallen")
+        # A fall fails the episode (PROTOCOL.md section 2); a fallen duck stops the shared simulator for the team.
+        success = bool(who.get("find_success")) and who.get("terminal") is not None and not who.get("fallen")             and not team.get("fell")
         dtg = who.get("viewpoint_dtg_m")
         episode = json.loads((team_dir / f"duck-{declaration['duck']}" / "episode.json").read_text(encoding="utf-8"))
         stop_step = [s for s in episode["steps"] if s.get("memory")][-1]
@@ -86,7 +87,8 @@ def score_team(team_dir, scene):
             "duck_scene_contact_steps": stats.get("duck_scene_contact_steps"),
             "min_duck_distance_m": stats.get("minimum_duck_distance_m"),
             "vlm_calls": sum(r.get("vlm_calls") or 0 for r in per), "queue_s": round(sum(r["queue_s"] for r in per), 2),
-            "declaring_duck": None if declaration is None else declaration["duck"], "wall_s": team.get("wall_s"),
+            "declaring_duck": None if declaration is None else declaration["duck"], "fell": bool(team.get("fell")),
+            "wall_s": team.get("wall_s"),
             "per_duck": [{k: r.get(k) for k in ("duck", "find_success", "terminal", "d_star_m", "path_m", "viewpoint_dtg_m",
                                                   "first_sighting_sim", "queue_s", "error")} for r in per]}
 

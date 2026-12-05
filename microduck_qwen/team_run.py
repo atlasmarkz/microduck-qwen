@@ -141,9 +141,14 @@ def run_team_episode(directory, info, instruction, colour, shared, arm, ducks, s
         thread.start()
     for thread in threads:
         thread.join()
-    stats = request(info["port"], "collection_stats")
+    try:
+        stats = request(info["port"], "collection_stats")
+    except OSError:
+        stats = None  # the simulator has stopped: one physics world for every duck, so a fall ends it for all
+    sim_log = directory.parent / "simulator-0.log"
+    fell = sim_log.exists() and "Robot fell" in sim_log.read_text(encoding="utf-8", errors="replace")
     team_report = {"instruction": instruction, "color": colour, "arm": arm, "ducks": ducks,
-                   "declaration": team.declaration, "wall_s": round(time.monotonic() - started, 1),
+                   "declaration": team.declaration, "fell": fell, "wall_s": round(time.monotonic() - started, 1),
                    "collection_stats": stats, "homes": [d["home_pose"] for d in info["ducks"]],
                    "duck_errors": [(r or {}).get("error") for r in results],
                    "coordination": coordinator.summary()}

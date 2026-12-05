@@ -54,6 +54,62 @@
 
 ## Experimental Results
 
+### Experiment Progress (Benchmark v1)
+
+Standard embodied-navigation protocols replace the project's earlier metrics: success is Habitat ObjectNav success (stop within 0.1 m of a viewpoint, i.e. a navigable point within 1.0 m of the target with the target visible), with SPL / SoftSPL / DTG; multi-robot runs add team SR, MSPL (DM3-Nav, HM3D-M3), makespan, redundancy and contacts. Protocol: [experiments/benchmark-v1/PROTOCOL.md](experiments/benchmark-v1/PROTOCOL.md) (frozen, sha256 `fd4dc561…`); multi-robot section draft: [PROTOCOL-MULTI.md](experiments/benchmark-v1/PROTOCOL-MULTI.md). `-` = no result yet; held-out cells are filled only after a whole repeat has finished and been scored. Last updated 2026-12-05.
+
+**Single robot, MuJoCo 2×2 rooms** (ObjectNav episodes, d\* ≥ 1 m). Dev = the 16 development layouts, on which the termination rules were written; held-out = 32 unseen layouts (seeds 120000–120031), 3 repeats on Colab Linux T4.
+
+| Method | Dev SR | Dev SPL | Held-out rep 1 SR / SPL | Rep 2 | Rep 3 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| B1 scripted skills, no VLM | - | - | - | - | - |
+| B2 frozen Qwen, primitives only | 0/48 | 0.00 | - | n/a (rep 1 only) | n/a |
+| Frozen `Qwen3-VL-4B` + harness | 25/48 | 0.31 | - | - | - |
+| + termination rules | 45/48 | 0.56 | - | - | - |
+| LoRA `lang-v2` + harness | 41/48 | 0.50 | - | - | - |
+| LoRA + termination rules | - | - | - | - | - |
+
+<sub>Status: held-out repeat 1 running on Colab T4 (7 of 24 seed groups finished); repeats 2–3 not started.</sub>
+
+**Multi-robot cooperative ObjectNav, MuJoCo 2×2 rooms.** All ducks start in the start room and look for the one ball colour that is in exactly one other room; the first duck to stop declares for the team. Every method uses the same frozen `Qwen3-VL-4B` + termination rules per duck; methods differ only in coordination. Dev = first 10 valid development layouts (seeds from 125000), used to pick the two methods that also run with 3 and 4 ducks.
+
+| Method | Dev SR (K=2) | SPL | MSPL | Makespan (s) | Redundancy | Duck-duck contact steps | Held-out K=2 | K=3 | K=4 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Single duck (K=1 reference) | 7/10 | 0.45 | 0.45 | 89.0\* | – | – | - | n/a | n/a |
+| Independent | 10/10 | 0.60 | 0.57 | 105.8 | 0.06 | 79 | - | - | - |
+| Greedy frontier | 10/10 | 0.64 | 0.61 | 101.1 | 0.19 | 171 | - | - | - |
+| Cost-Utility | 10/10 | 0.67 | 0.63 | 94.1 | 0.12 | 40 | - | - | - |
+| Random sample on map | 10/10 | 0.59 | 0.56 | 106.0 | 0.13 | 51 | - | - | - |
+| Multi-SemExp (learned) | 10/10 | 0.58 | 0.55 | 115.4 | 0.17 | 54 | - | - | - |
+| Co-NavGPT (central VLM) | 10/10 | 0.66 | 0.62 | 107.6 | 0.12 | 127 | - | - | - |
+| MCoCoNav | 10/10 | 0.64 | 0.61 | 163.4 | 0.15 | 426 | - | - | - |
+| DM3-Nav | 10/10 | **0.68** | **0.65** | 94.7 | 0.08 | 3 | - | - | - |
+| VLFM (value map) | - | - | - | - | - | - | - | - | - |
+
+<sub>Status: dev method selection 9 of 10 done (VLFM re-running after a duck fall stopped its simulator; a fall fails the episode). Held-out (32 layouts from seed 130000, 3 repeats) waits for the multi-robot protocol to be frozen. Makespan is the mean over episodes with a successful declaration (\*K=1: its 7 successes). K=3/4 run only for Independent and the two best dev methods; the others will read n/a there.</sub>
+
+<table>
+  <tr>
+    <td width="50%"><img src="assets/bench-v1-k1-125002.gif" width="100%" alt="Single duck fails on dev layout 125002" /></td>
+    <td width="50%"><img src="assets/bench-v1-dm3nav-k2-125002.gif" width="100%" alt="Two ducks with DM3-Nav coordination succeed on dev layout 125002" /></td>
+  </tr>
+  <tr>
+    <td><sub><b>Single duck</b>, dev layout 125002: explores the wrong rooms and stops at the clearance guard without declaring; failure.</sub></td>
+    <td><sub><b>Two ducks, DM3-Nav</b> (the dev leader so far), same layout and instruction: duck 0 finds the red ball and stops; success, SPL 0.66, MSPL 0.62. This is DM3-Nav's median-MSPL dev episode, replayed from the logged poses (<code>python -m microduck_qwen.team_replay</code>), 8× speed.</sub></td>
+  </tr>
+</table>
+
+**Habitat (HM3D)** — next stage, after the MuJoCo results.
+
+| Benchmark | Setting | SR | SPL | Status |
+| :--- | :--- | :---: | :---: | :--- |
+| HM3D v2 ObjectNav (val) | single robot | - | - | waiting for HM3D access |
+| HM3D-OVON (val) | single robot, open vocabulary | - | - | waiting for HM3D access |
+| 2-robot ObjectNav on HM3D v0.2 (Co-NavGPT / MCoCoNav protocol) | multi robot | - | - | waiting for HM3D access |
+| HM3D-M3 | 2–4 robots | - | - | waiting for HM3D access |
+
+The two subsections below report the project's earlier, non-standard metrics; they will be replaced by the benchmark-v1 results above.
+
 ### Single-Robot Control & Termination Ablation
 
 Evaluated across 80 instructions on 16 procedural 2×2 layouts using ground-truth MuJoCo state scoring (target ≤ 37.5 cm, return ≤ 17.5 cm, zero contacts). Full records: [experiments/lang-v1/summary.md](experiments/lang-v1/summary.md) · [docs/improvement-evidence.md](docs/improvement-evidence.md).

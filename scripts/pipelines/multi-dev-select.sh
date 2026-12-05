@@ -16,7 +16,9 @@ for entry in "${runs[@]}"; do
   if [ -f "$out/DONE" ]; then continue; fi
   if [ -d "$out" ]; then mv "$out" "$out-partial-$(date +%s)"; fi
   "$PY" -X utf8 -u -m microduck_qwen.team_run --ducks "$1" --arm "$2" --seeds 125000 --count 10 \
-    --output "$out" --port "$PORT" > "$out.log" 2>&1 && touch "$out/DONE"
-  echo "$(date +%H:%M) $2-k$1 exit $?"
+    --output "$out" --port "$PORT" > "$out.log" 2>&1
+  status=$?
+  [ $status -eq 0 ] && touch "$out/DONE"
+  echo "$(date +%H:%M) $2-k$1 exit $status"
 done
 echo "MULTI DEV SELECT DONE"
