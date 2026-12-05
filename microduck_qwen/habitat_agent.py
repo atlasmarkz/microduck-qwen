@@ -259,7 +259,7 @@ class Episode:
         self.sim, self.detector = sim, detector
         self.obs = decode(sim.call(op="reset", index=index))
         self.goal = self.obs["goal"]
-        self.map = Map(sim.info)
+        self.map = Map(sim.info["config"])
         self.target = None              # (x, y) of the best detection so far
         self.target_score = 0.0
         self.reached = np.zeros((self.map.n, self.map.n), bool)   # frontier spots already reached
