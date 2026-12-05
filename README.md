@@ -58,55 +58,62 @@
 
 Standard embodied-navigation protocols replace the project's earlier metrics: success is Habitat ObjectNav success (stop within 0.1 m of a viewpoint, i.e. a navigable point within 1.0 m of the target with the target visible), with SPL / SoftSPL / DTG; multi-robot runs add team SR, MSPL (DM3-Nav, HM3D-M3), makespan, redundancy and contacts. Protocol: [experiments/benchmark-v1/PROTOCOL.md](experiments/benchmark-v1/PROTOCOL.md) (frozen, sha256 `fd4dc561…`); multi-robot section draft: [PROTOCOL-MULTI.md](experiments/benchmark-v1/PROTOCOL-MULTI.md). `-` = no result yet; held-out cells are filled only after a whole repeat has finished and been scored. Last updated 2026-12-05.
 
-**Single robot, MuJoCo 2×2 rooms** (ObjectNav episodes, d\* ≥ 1 m). Dev = the 16 development layouts, on which the termination rules were written; held-out = 32 unseen layouts (seeds 120000–120031), 3 repeats on Colab Linux T4.
+**Table 1. Single-robot ObjectNav, MuJoCo 2×2 rooms** (episodes with d\* ≥ 1 m). Dev: the 16 development layouts on which the termination rules (TR) were written. Held-out: 32 unseen layouts (seeds 120000–120031), mean ± std over 3 runs.
 
-| Method | Dev SR | Dev SPL | Held-out rep 1 SR / SPL | Rep 2 | Rep 3 |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| B1 scripted skills, no VLM | - | - | - | - | - |
-| B2 frozen Qwen, primitives only | 0/48 | 0.00 | - | n/a (rep 1 only) | n/a |
-| Frozen `Qwen3-VL-4B` + harness | 25/48 | 0.31 | - | - | - |
-| + termination rules | 45/48 | 0.56 | - | - | - |
-| LoRA `lang-v2` + harness | 41/48 | 0.50 | - | - | - |
-| LoRA + termination rules | - | - | - | - | - |
+| Method | VLM planner | Action space | Fine-tuned | TR | Dev SR (%) ↑ | Dev SPL (%) ↑ | Held-out SR (%) ↑ | Held-out SPL (%) ↑ |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Scripted Skills† | – | Skills | – | – | - | - | - | - |
+| Primitive-ZS | Qwen3-VL-4B | Primitives | ✗ | ✗ | 0.0 | 0.0 | - | - |
+| Skill-ZS | Qwen3-VL-4B | Skills | ✗ | ✗ | 52.1 | 31.2 | - | - |
+| Skill-ZS + TR | Qwen3-VL-4B | Skills | ✗ | ✓ | **93.8** | **55.9** | - | - |
+| Skill-FT | Qwen3-VL-4B + LoRA | Skills | ✓ | ✗ | 85.4 | 50.2 | - | - |
+| Skill-FT + TR | Qwen3-VL-4B + LoRA | Skills | ✓ | ✓ | - | - | - | - |
 
-<sub>Status: held-out repeat 1 running on Colab T4 (7 of 24 seed groups finished); repeats 2–3 not started.</sub>
+<sub>ZS = zero-shot (frozen VLM); FT = LoRA fine-tuned (`lang-v2`); TR = termination rules. †No VLM: executes the skill sequence implied by the task definition (oracle instruction parsing), isolating what the VLM adds. Primitive-ZS runs in held-out run 1 only. n = 48 dev ObjectNav episodes per method. Status: held-out runs not yet scored; the single-robot study moves to local WSL2 Ubuntu (AMENDMENT-3, pending the WSL validation run), after which all three runs restart on that one platform.</sub>
 
-**Multi-robot cooperative ObjectNav, MuJoCo 2×2 rooms.** All ducks start in the start room and look for the one ball colour that is in exactly one other room; the first duck to stop declares for the team. Every method uses the same frozen `Qwen3-VL-4B` + termination rules per duck; methods differ only in coordination. Dev = first 10 valid development layouts (seeds from 125000), used to pick the two methods that also run with 3 and 4 ducks.
+**Table 2. Multi-robot cooperative ObjectNav, MuJoCo** (K = team size). All robots start in the start room and search for the one ball colour present in exactly one other room; the first robot to stop declares for the team. Every method uses the same frozen Qwen3-VL-4B + TR per robot and differs only in coordination. Dev columns: 2×2 pilot, first 10 valid development layouts (seeds from 125000). Held-out: 3×3 rooms (house scale), 32 layouts from seed 130000.
 
-| Method | Dev SR (K=2) | SPL | MSPL | Makespan (s) | Redundancy | Duck-duck contact steps | Held-out K=2 | K=3 | K=4 |
+| Method | Dev SR (%) ↑ | Dev SPL (%) ↑ | Dev MSPL (%) ↑ | Makespan (s) ↓ | Redundancy ↓ | Inter-robot contacts ↓ | Held-out K=2 | K=3 | K=4 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Single duck (K=1 reference) | 7/10 | 0.45 | 0.45 | 89.0\* | – | – | - | n/a | n/a |
-| Independent | 10/10 | 0.60 | 0.57 | 105.8 | 0.06 | 79 | - | - | - |
-| Greedy frontier | 10/10 | 0.64 | 0.61 | 101.1 | 0.19 | 171 | - | n/a | n/a |
-| Cost-Utility ✓ | 10/10 | 0.67 | 0.63 | 94.1 | 0.12 | 40 | - | - | - |
-| Random sample on map | 10/10 | 0.59 | 0.56 | 106.0 | 0.13 | 51 | - | n/a | n/a |
-| Multi-SemExp (learned) | 10/10 | 0.58 | 0.55 | 115.4 | 0.17 | 54 | - | n/a | n/a |
-| Co-NavGPT (central VLM) | 10/10 | 0.66 | 0.62 | 107.6 | 0.12 | 127 | - | n/a | n/a |
-| MCoCoNav | 10/10 | 0.64 | 0.61 | 163.4 | 0.15 | 426 | - | n/a | n/a |
-| DM3-Nav ✓ | 10/10 | **0.68** | **0.65** | 94.7 | 0.08 | 3 | - | - | - |
-| VLFM (value map) | 10/10 | 0.57 | 0.55 | 124.0 | 0.16 | 200 | - | n/a | n/a |
+| *Reference* | | | | | | | | | |
+| Single Agent (K=1) | 70.0 | 44.8 | 44.8 | 89.0\* | – | – | - | n/a | n/a |
+| *No coordination* | | | | | | | | | |
+| Independent | 100.0 | 59.9 | 56.9 | 105.8 | **0.05** | 79 | - | - | - |
+| *Classical frontier allocation* | | | | | | | | | |
+| Greedy Frontier [1] | 100.0 | 63.8 | 60.7 | 101.1 | 0.19 | 171 | - | - | - |
+| Cost-Utility [2] | 100.0 | 66.6 | 62.6 | **94.1** | 0.12 | 40 | - | - | - |
+| Random Sampling [3] | 100.0 | 59.1 | 56.0 | 106.0 | 0.13 | 51 | - | - | - |
+| *Learning-based* | | | | | | | | | |
+| Multi-SemExp [4] | 100.0 | 57.7 | 54.7 | 115.4 | 0.17 | 54 | - | - | - |
+| *VLM-based* | | | | | | | | | |
+| Co-NavGPT [3] | 100.0 | 65.9 | 61.5 | 107.6 | 0.12 | 127 | - | - | - |
+| MCoCoNav [5] | 100.0 | 64.3 | 61.2 | 163.4 | 0.15 | 426 | - | - | - |
+| DM³-Nav [6] | 100.0 | **67.6** | **65.1** | 94.7 | 0.08 | **3** | - | - | - |
+| VLFM [7] | 100.0 | 57.1 | 54.8 | 124.0 | 0.16 | 200 | - | - | - |
 
-<sub>Status: dev method selection done. Every K=2 method reached 10/10, so the agreed rule (team SR, then MSPL) picks <b>DM3-Nav</b> and <b>Cost-Utility</b> (✓) to run with 3 and 4 ducks next to Independent. With 10 layouts the MSPL gaps are small; the held-out set (32 layouts from seed 130000, 3 repeats) waits for the multi-robot protocol to be frozen. VLFM's first dev attempt stopped when a duck fell on layout 125005 (the runner then crashed instead of scoring it); the runner now scores a fall as a failed episode and VLFM was re-run in full. Makespan is the mean over episodes with a successful declaration (\*K=1: its 7 successes).</sub>
+<sub>MSPL: success weighted by makespan-normalised path length [6, 8]. Makespan: simulated seconds to the team's declaration, mean over successful episodes (\*K=1: its 7 successes). Redundancy: overlap of the robots' visited 0.25 m cells. Inter-robot contacts: simulation steps with robot–robot contact. Baselines are re-implemented in the same harness with a shared frozen VLM (the original works use their own detectors/VLMs). Status: the 2×2 pilot reached 100% SR for every K=2 method, so the study moves to 3×3 rooms, following the house-scale setting of [3, 5, 8]; method selection for K=3/4 is being redone on 3×3 dev layouts and the held-out runs wait for the multi-robot protocol to be frozen. A fall fails the episode.</sub>
+
+<sub>[1] Yamauchi, *Frontier-based exploration using multiple robots*, Agents 1998. [2] Burgard et al., *Coordinated multi-robot exploration*, IEEE T-RO 2005. [3] Yu et al., *Co-NavGPT: Multi-robot cooperative visual semantic navigation using vision language models*, arXiv 2023. [4] Chaplot et al., *Object goal navigation using goal-oriented semantic exploration*, NeurIPS 2020 (multi-robot variant as in [3]). [5] Shen et al., *Enhancing multi-robot semantic navigation through multimodal chain-of-thought score collaboration*, AAAI 2025. [6] *DM³-Nav: Decentralized multi-agent multimodal multi-object semantic navigation*, arXiv 2026. [7] Yokoyama et al., *VLFM: Vision-language frontier maps for zero-shot semantic navigation*, ICRA 2024. [8] *HM3D-M3: A benchmark for multi-agent, multi-modal, multi-object goal navigation*, arXiv 2026.</sub>
 
 <table>
   <tr>
-    <td width="50%"><img src="assets/bench-v1-k1-125002.gif" width="100%" alt="Single duck fails on dev layout 125002" /></td>
-    <td width="50%"><img src="assets/bench-v1-dm3nav-k2-125002.gif" width="100%" alt="Two ducks with DM3-Nav coordination succeed on dev layout 125002" /></td>
+    <td width="50%"><img src="assets/bench-v1-k1-125002.gif" width="100%" alt="Single agent fails on dev layout 125002" /></td>
+    <td width="50%"><img src="assets/bench-v1-dm3nav-k2-125002.gif" width="100%" alt="Two robots with DM3-Nav coordination succeed on dev layout 125002" /></td>
   </tr>
   <tr>
-    <td><sub><b>Single duck</b>, dev layout 125002: explores the wrong rooms and stops at the clearance guard without declaring; failure.</sub></td>
-    <td><sub><b>Two ducks, DM3-Nav</b> (best dev MSPL), same layout and instruction: duck 0 finds the red ball and stops; success, SPL 0.66, MSPL 0.62. This is DM3-Nav's median-MSPL dev episode, replayed from the logged poses (<code>python -m microduck_qwen.team_replay</code>), 8× speed.</sub></td>
+    <td><sub><b>Figure 4a. Single Agent (K=1)</b>, dev layout 125002: explores the wrong rooms and stops at the clearance guard without declaring; failure.</sub></td>
+    <td><sub><b>Figure 4b. DM³-Nav (K=2)</b>, same layout and instruction: robot 0 finds the red ball and stops; success, SPL 65.6, MSPL 62.5. DM³-Nav's median-MSPL dev episode, replayed from the logged poses (<code>python -m microduck_qwen.team_replay</code>), 8× speed.</sub></td>
   </tr>
 </table>
 
-**Habitat (HM3D)** — next stage, after the MuJoCo results.
+**Table 3. Habitat benchmarks (HM3D v0.2)** — next stage, after the MuJoCo studies; HM3D access granted.
 
-| Benchmark | Setting | SR | SPL | Status |
-| :--- | :--- | :---: | :---: | :--- |
-| HM3D v2 ObjectNav (val) | single robot | - | - | waiting for HM3D access |
-| HM3D-OVON (val) | single robot, open vocabulary | - | - | waiting for HM3D access |
-| 2-robot ObjectNav on HM3D v0.2 (Co-NavGPT / MCoCoNav protocol) | multi robot | - | - | waiting for HM3D access |
-| HM3D-M3 | 2–4 robots | - | - | waiting for HM3D access |
+| Benchmark | Task | Robots | SR (%) ↑ | SPL (%) ↑ | Status |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| HM3D ObjectNav v2 (val) | ObjectNav | 1 | - | - | planned |
+| HM3D-OVON (val) | Open-vocabulary ObjectNav | 1 | - | - | planned |
+| Multi-robot ObjectNav on HM3D v0.2 [3, 5] | ObjectNav | 2 | - | - | planned |
+| HM3D-M3 (val) [8] | Multi-object, multi-modal goals | 2–4 | - | - | planned |
 
 The two subsections below report the project's earlier, non-standard metrics; they will be replaced by the benchmark-v1 results above.
 
@@ -114,12 +121,12 @@ The two subsections below report the project's earlier, non-standard metrics; th
 
 Evaluated across 80 instructions on 16 procedural 2×2 layouts using ground-truth MuJoCo state scoring (target ≤ 37.5 cm, return ≤ 17.5 cm, zero contacts). Full records: [experiments/lang-v1/summary.md](experiments/lang-v1/summary.md) · [docs/improvement-evidence.md](docs/improvement-evidence.md).
 
-| Configuration | Approach & Return | Fixed Move | Cross-Room Search | Overall |
+| Method | Approach & Return | Fixed Move | Cross-Room Search | Overall |
 | :--- | :---: | :---: | :---: | :---: |
-| Frozen `Qwen3-VL-4B` (primitives only) | 0/16 | 0/16 | 0/48 | 0/80 |
-| Frozen `Qwen3-VL-4B` + skill harness | 0/16 | 0/16 | 25/48 | 25/80 |
-| Frozen `Qwen3-VL-4B` + harness + termination rules\* | **16/16** | **16/16** | **45/48** | **77/80** |
-| LoRA (`lang-v2`) + skill harness | **16/16** | **16/16** | 41/48 | 73/80 |
+| Primitive-ZS | 0/16 | 0/16 | 0/48 | 0/80 |
+| Skill-ZS | 0/16 | 0/16 | 25/48 | 25/80 |
+| Skill-ZS + TR\* | **16/16** | **16/16** | **45/48** | **77/80** |
+| Skill-FT | **16/16** | **16/16** | 41/48 | 73/80 |
 
 <sub>\*Termination rules were derived from failures on these layouts (descriptive; vs. LoRA McNemar <i>p</i> = 0.219). In a separate paired causal test on <b>32 unseen layouts</b> with the adapter held fixed, enabling move-completion feedback raised 20 cm move completion from <b>26/32 to 32/32</b> (exact McNemar <i>p</i> = 0.031).</sub>
 
@@ -131,15 +138,15 @@ Evaluated on fresh unseen seed ranges disjoint from all single-robot splits (`99
   <img src="assets/multi-duck-benchmark.png" width="100%" alt="58-episode multi-MicroDuck cooperative search benchmark results across 2x2 coordination and 3x3 scaling" />
 </p>
 
-| Suite | Configuration | Sight | Reach | Return | Sight (s) | Makespan (s) | Overlap | Contacts |
+| Suite | Method | Sight | Reach | Return | Sight (s) | Makespan (s) | Overlap | Contacts |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 2×2 (10 seeds) | `1-Duck Baseline` | 7/10 | 7/10 | 5/10 | 41.5 | 81.7 | 0 | 0 |
-| 2×2 (10 seeds) | `2-Duck Independent` | 9/10 | 8/10 | 4/10 | 29.5 | 89.0 | 10 | 59 |
-| 2×2 (10 seeds) | `2-Duck Decentralized` (DM³-Nav-style) | **10/10** | **10/10** | **7/10** | **20.3** | **73.9** | **0** | **0** |
-| 2×2 (10 seeds) | `2-Duck Centralized` (Co-NavGPT-style) | **10/10** | **10/10** | **7/10** | 21.2 | **73.9** | **0** | **0** |
-| 3×3 (6 seeds) | `1-Duck Baseline` | 3/6 | 3/6 | 2/6 | 72.6 | 100.1 | 0 | 0 |
-| 3×3 (6 seeds) | `2-Duck Centralized` | 3/6 | 3/6 | 2/6 | 74.9 | 100.1 | 6 | 0 |
-| 3×3 (6 seeds) | `4-Duck Centralized` | **5/6** | **4/6** | **3/6** | **53.4** | **99.0** | 16 | 12 |
+| 2×2 (10 seeds) | Single Agent (K=1) | 7/10 | 7/10 | 5/10 | 41.5 | 81.7 | 0 | 0 |
+| 2×2 (10 seeds) | Independent (K=2) | 9/10 | 8/10 | 4/10 | 29.5 | 89.0 | 10 | 59 |
+| 2×2 (10 seeds) | Decentralized, DM³-Nav-style (K=2) | **10/10** | **10/10** | **7/10** | **20.3** | **73.9** | **0** | **0** |
+| 2×2 (10 seeds) | Centralized, Co-NavGPT-style (K=2) | **10/10** | **10/10** | **7/10** | 21.2 | **73.9** | **0** | **0** |
+| 3×3 (6 seeds) | Single Agent (K=1) | 3/6 | 3/6 | 2/6 | 72.6 | 100.1 | 0 | 0 |
+| 3×3 (6 seeds) | Centralized (K=2) | 3/6 | 3/6 | 2/6 | 74.9 | 100.1 | 6 | 0 |
+| 3×3 (6 seeds) | Centralized (K=4) | **5/6** | **4/6** | **3/6** | **53.4** | **99.0** | 16 | 12 |
 
 <sub><b>Key findings:</b> (1) Uncoordinated two-robot search regresses in full return (4/10 vs. 5/10) with 10 overlaps and 59 inter-robot contact steps. (2) Decentralized peer messaging (3.6 msgs/ep) matches centralized partitioning (3.0 msgs/ep), eliminating overlap (exact sign test <i>p</i> = 0.0078) and reducing makespan (<i>p</i> = 0.0156) with 10/10 target reach and 0 contacts. (3) Scaling to 4 robots in 3×3 rooms increases discovery (3/6 → 5/6) while exposing doorway transit congestion (12 contact steps on seed <code>99605</code>). All evaluations are in MuJoCo simulation only.</sub>
 
