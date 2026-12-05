@@ -4,10 +4,11 @@
 #
 #   bash experiments/habitat/hab_setup.sh > /content/hab-setup.log 2>&1
 #
-# Env: HABITAT_SIM_VERSION (default 0.3.3), PYVER (default 3.10).
+# Env: HABITAT_SIM_VERSION (default 0.3.3), PYVER (default 3.9). The agent (Qwen, detector) runs in the runtime Python
+# and talks to the simulator process in this environment over a socket.
 set -eu
 SIM=${HABITAT_SIM_VERSION:-0.3.3}
-PYVER=${PYVER:-3.10}
+PYVER=${PYVER:-3.9}   # habitat-sim 0.3.3 conda builds (headless, withbullet) exist for Python 3.9 only
 export MAMBA_ROOT_PREFIX=/content/mamba
 MM=/content/micromamba/bin/micromamba
 if [ ! -x "$MM" ]; then
