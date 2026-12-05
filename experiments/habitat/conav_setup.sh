@@ -34,8 +34,8 @@ git -C /content/habitat-lab checkout -q tags/v0.2.1
 git -C /content/Co-NavGPT2 checkout -q "$CONAV_COMMIT"
 cp -r /content/Co-NavGPT2/multi-robot-setting/habitat/. /content/habitat-lab/habitat/
 # habitat-lab v0.2.1 (MIT) squeezes cv2.applyColorMap's output on an axis newer OpenCV no longer has: make it shape-free.
-sed -i 's/cv2.COLORMAP_JET\(.*\)).squeeze(1)/cv2.COLORMAP_JET).reshape(-1, 3)/' /content/habitat-lab/habitat/utils/visualizations/maps.py
-grep -n "COLORMAP_JET" /content/habitat-lab/habitat/utils/visualizations/maps.py | head -3
+sed -i 's/)\.squeeze(1)\[:, ::-1\]/).reshape(-1, 3)[:, ::-1]/' /content/habitat-lab/habitat/utils/visualizations/maps.py
+grep -n -A2 "COLORMAP_JET" /content/habitat-lab/habitat/utils/visualizations/maps.py | head -6
 $PY -m pip install -q -e /content/habitat-lab
 $PY -m pip install -q -r /content/Co-NavGPT2/requirements.txt
 cd /content/Co-NavGPT2
