@@ -41,3 +41,21 @@ The 10 development tasks of layouts 99200–99201, Skill-ZS + TR, on three platf
 Each platform fails a different task; any two platforms agree on 8 of 10 tasks, as do two runs on the same Windows
 machine (`runs/multi-dev/par-rules-p1` vs `p2`, 8/10). Platform differences are within run-to-run variation.
 Runs: `runs/bench-v1-xplat` (Colab), `runs/multi-dev/par-rules-p1` (Windows), `runs/multi-dev/wsl-test` (WSL).
+
+## Rendering cost on WSL (added 2026-12-05)
+
+OpenGL in WSL2 goes through Mesa's D3D12 layer, which reads frames back much more slowly than a native driver.
+`tools/render_bench.py` (one RGB + depth frame, 640 × 360, all robots; median):
+
+| World | Native Windows | WSL2 (D3D12) |
+| :--- | :---: | :---: |
+| 2×2, 1 robot (the single-robot held-out setting) | 17.7 ms | 95.9 ms |
+| 3×3, 1 robot | 16.7 ms | 259.8 ms |
+| 3×3, 2 robots | 35.5 ms | 548.8 ms |
+
+The camera runs at 5 Hz (200 ms per frame) and a frame older than 1 s stops a skill ("camera stale"). The single-robot
+2×2 setting stays within the frame period on WSL, and the validation above had no stale frames, so this amendment
+stands for the single-robot study. The multi-robot MuJoCo study (3×3, 2–4 robots) does not fit on WSL (its first
+development run there failed on stale frames and was discarded); it runs on native Windows, with its own K = 1
+reference on the same platform. One single-robot seed group (B1 120000, run 1) had started on WSL when this was found;
+it was stopped unfinished and is redone from the start.
