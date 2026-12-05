@@ -6,6 +6,9 @@ so codebases that call GPT-4o through the OpenAI client (Co-NavGPT2) use Qwen in
 Accepts system/user/assistant messages whose content is a string or a list of {"type": "text"} and
 {"type": "image_url", "image_url": {"url": "data:image/...;base64,..."}} parts. Decoding is greedy (deterministic);
 the request's temperature is recorded but not used. Every request is appended to --log (JSON lines, no images).
+JSON mode (response_format json_object, as Co-NavGPT2 requests of GPT-4o): a reply cut off by max_tokens inside its
+trailing free text is closed into a valid object (close_json; logged as repaired), so the decision fields Qwen did
+generate reach the caller instead of failing to parse.
 """
 
 import argparse
@@ -43,6 +46,41 @@ def to_qwen(messages):
     return out, images
 
 
+def close_json(raw):
+    """JSON mode (response_format json_object): a reply cut off by max_tokens is closed (open string, then open
+    objects) when that makes it a valid JSON object and the cut fell in free text, not in a "robot_i" value;
+    otherwise it is returned unchanged. Returns (text, repaired)."""
+    try:
+        if isinstance(json.loads(raw), dict):
+            return raw, False
+    except ValueError:
+        pass
+    text, depth, in_str, esc = raw.rstrip(), 0, False, False
+    for ch in text:
+        if in_str:
+            esc = (ch == "\\") and not esc
+            if ch == '"' and not esc:
+                in_str = False
+        elif ch == '"':
+            in_str, esc = True, False
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+    if in_str:
+        text = (text[:-1] if esc else text) + '"'
+    text = text.rstrip().rstrip(",")
+    text += "}" * max(depth, 0)
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        return raw, False
+    # only free text may be cut: a truncated decision value ("robot_i": "fron...) is not passed on as complete
+    if not isinstance(obj, dict) or (in_str and obj and str(list(obj)[-1]).startswith("robot_")):
+        return raw, False
+    return text, True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8000)
@@ -69,19 +107,27 @@ def main():
             if n_in > args.max_input_tokens:
                 self.send_error(400, f"input of {n_in} tokens exceeds {args.max_input_tokens}")
                 return
+            max_new = int(body.get("max_tokens") or 300)
             started = time.perf_counter()
             with lock, torch.inference_mode():
-                output = model.generate(**inputs.to(model.device), max_new_tokens=int(body.get("max_tokens") or 300),
+                output = model.generate(**inputs.to(model.device), max_new_tokens=max_new,
                                         do_sample=False, use_cache=True)
             raw = processor.tokenizer.decode(output[0, n_in:], skip_special_tokens=True)
             latency = time.perf_counter() - started
+            n_out = int(output.shape[1] - n_in)
+            content, repaired = raw, False
+            json_mode = (body.get("response_format") or {}).get("type") == "json_object"
+            if json_mode:
+                content, repaired = close_json(raw)
             with args.log.open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"time": time.time(), "images": len(images), "input_tokens": n_in,
-                                    "latency_s": round(latency, 3), "requested_temperature": body.get("temperature"),
-                                    "output": raw}) + "\n")
+                                    "output_tokens": n_out, "max_tokens": max_new, "latency_s": round(latency, 3),
+                                    "requested_temperature": body.get("temperature"),
+                                    "json_mode": json_mode,
+                                    "repaired": repaired, "output": raw}) + "\n")
             reply = {"id": "qwen-%d" % int(time.time() * 1000), "object": "chat.completion", "created": int(time.time()),
-                     "model": MODEL, "choices": [{"index": 0, "finish_reason": "stop",
-                                                  "message": {"role": "assistant", "content": raw}}],
+                     "model": MODEL, "choices": [{"index": 0, "finish_reason": "length" if n_out >= max_new else "stop",
+                                                  "message": {"role": "assistant", "content": content}}],
                      "usage": {"prompt_tokens": n_in, "completion_tokens": int(output.shape[1] - n_in),
                                "total_tokens": int(output.shape[1])}}
             data = json.dumps(reply).encode()
