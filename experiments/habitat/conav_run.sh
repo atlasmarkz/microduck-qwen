@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run Co-NavGPT2 (fetched by conav_setup.sh) with the local Qwen3-VL-4B server in place of GPT-4o.
+# Run Co-NavGPT2 (fetched and patched by conav_setup.sh) with the local Qwen3-VL-4B server in place of GPT-4o.
 #
 #   bash experiments/habitat/conav_run.sh OUT_DIR NUM_AGENTS TASK_CONFIG [extra main.py args]
 #
@@ -17,5 +17,8 @@ if ! curl -s -o /dev/null -X POST http://127.0.0.1:8000/v1/chat/completions -d '
   for _ in $(seq 1 120); do grep -q "QWEN SERVER READY" /content/qwen-server.log 2>/dev/null && break; sleep 5; done
 fi
 export OPENAI_BASE_URL=http://127.0.0.1:8000/v1 OPENAI_API_KEY=local CONAV_VLM_MODEL=qwen3-vl-4b-instruct
+# conav_hooks.py: CONAV_PLANNER = vlm (Co-NavGPT) | greedy | cost_utility | random; one JSON line per episode.
+mkdir -p "$out"
+export PYTHONPATH="$repo/experiments/habitat${PYTHONPATH:+:$PYTHONPATH}" CONAV_EPISODE_LOG="$out/episodes.jsonl"   CONAV_NUM_AGENTS="$agents" CONAV_PLANNER="${CONAV_PLANNER:-vlm}" CONAV_SEED="${CONAV_SEED:-0}"
 cd /content/Co-NavGPT2
 /content/mamba/envs/conav/bin/python -u main.py -d "$out" --num_agents "$agents" --task_config "$task" "$@"

@@ -7,11 +7,12 @@
 # - Python 3.8 env (micromamba) with habitat-sim 0.2.2 (official conda package, headless, Bullet), habitat-lab v0.2.2
 #   with Co-NavGPT2's multi-robot `habitat` package copied over it (its README says v0.2.1, but its tasks/nav/nav.py
 #   needs Episode._reset_shortest_path_cache_hook, which only v0.2.2 / challenge-2022 has; MCoCoNav uses that tag too), torch 2.0.1 + cu118, Co-NavGPT2's requirements.
-# - Co-NavGPT2 at a pinned commit in /content/Co-NavGPT2, with three install-time patches (sed, below): no cv2 windows
-#   on a headless VM, and the VLM model name / endpoint from the environment (OPENAI_BASE_URL, CONAV_VLM_MODEL) so the
-#   local Qwen3-VL-4B server (experiments/habitat/qwen_openai_server.py) replaces GPT-4o.
+# - Co-NavGPT2 at a pinned commit in /content/Co-NavGPT2, patched at install time by conav_patch.py: no cv2 windows on a
+#   headless VM, VLM model name from the environment (the local Qwen3-VL-4B server, qwen_openai_server.py, replaces
+#   GPT-4o through OPENAI_BASE_URL), robot count in the VLM request, and our hooks (conav_hooks.py: baselines, logs).
 # - data/ links to the HM3D v0.2 data downloaded by hm3d_download.py (/content/data).
 set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
 CONAV_COMMIT=891ba09959278b666ef01a7f8b6c64f8fe8436cc
 export MAMBA_ROOT_PREFIX=/content/mamba
 MM=/content/micromamba/bin/micromamba
@@ -33,7 +34,7 @@ $PY -m pip install -q torch==2.0.1 torchvision==0.15.2 --index-url https://downl
 [ -d /content/habitat-lab ] || git clone -q https://github.com/facebookresearch/habitat-lab.git /content/habitat-lab
 git -C /content/habitat-lab checkout -q -f tags/v0.2.2
 [ -d /content/Co-NavGPT2 ] || git clone -q https://github.com/ybgdgh/Co-NavGPT2.git /content/Co-NavGPT2
-git -C /content/Co-NavGPT2 checkout -q "$CONAV_COMMIT"
+git -C /content/Co-NavGPT2 checkout -q -f "$CONAV_COMMIT"
 cp -r /content/Co-NavGPT2/multi-robot-setting/habitat/. /content/habitat-lab/habitat/
 # habitat-lab v0.2.2 (MIT) squeezes cv2.applyColorMap's output on an axis newer OpenCV no longer has: make it shape-free.
 sed -i 's/)\.squeeze(1)\[:, ::-1\]/).reshape(-1, 3)[:, ::-1]/' /content/habitat-lab/habitat/utils/visualizations/maps.py
@@ -41,9 +42,8 @@ grep -n -A2 "COLORMAP_JET" /content/habitat-lab/habitat/utils/visualizations/map
 $PY -m pip install -q -e /content/habitat-lab
 $PY -m pip install -q -r /content/Co-NavGPT2/requirements.txt
 cd /content/Co-NavGPT2
-# Patches (install time only): headless VM, local VLM endpoint/model.
-sed -i 's/^\(\s*\)cv2.imshow(/\1pass  # cv2.imshow(/; s/^\(\s*\)cv2.waitKey(1)/\1pass  # cv2.waitKey(1)/' utils/chat_utils.py
-sed -i "s/model='gpt-4o'/model=__import__('os').environ.get('CONAV_VLM_MODEL', 'gpt-4o')/" utils/chat_utils.py
+# Install-time patches (exact anchors, see conav_patch.py): headless, VLM model name, robot count, our hooks.
+/content/mamba/envs/conav/bin/python "$HERE/conav_patch.py" /content/Co-NavGPT2
 # Frontier IDs on the candidate maps are drawn with arial.ttf (not on Linux): Liberation Sans is metric-compatible.
 apt-get -qq update > /dev/null && apt-get -qq -y install fonts-liberation > /dev/null
 cp -f /usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf /content/Co-NavGPT2/arial.ttf
