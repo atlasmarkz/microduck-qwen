@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Habitat environment on a Colab GPU runtime: habitat-sim (official conda package, headless, with Bullet) and
+# habitat-lab in their own Python (micromamba), separate from the runtime's Python.
+#
+#   bash experiments/habitat/hab_setup.sh > /content/hab-setup.log 2>&1
+#
+# Env: HABITAT_SIM_VERSION (default 0.3.3), PYVER (default 3.10).
+set -eu
+SIM=${HABITAT_SIM_VERSION:-0.3.3}
+PYVER=${PYVER:-3.10}
+export MAMBA_ROOT_PREFIX=/content/mamba
+MM=/content/micromamba/bin/micromamba
+if [ ! -x "$MM" ]; then
+  mkdir -p /content/micromamba
+  curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C /content/micromamba bin/micromamba
+fi
+echo "available habitat-sim: $($MM search -c aihabitat habitat-sim 2>/dev/null | grep -E '^ *habitat-sim' | awk '{print $2}' | sort -u | tr '\n' ' ')"
+if [ ! -x /content/mamba/envs/hab/bin/python ]; then
+  $MM create -y -q -n hab -c conda-forge -c aihabitat "python=$PYVER" "habitat-sim=$SIM" withbullet headless
+fi
+PY=/content/mamba/envs/hab/bin/python
+$PY -m pip install -q "habitat-lab==$SIM" || $PY -m pip install -q "git+https://github.com/facebookresearch/habitat-lab.git@v$SIM#subdirectory=habitat-lab"
+$PY - <<'EOF'
+import importlib.metadata as m, habitat_sim
+print("habitat-sim", habitat_sim.__version__, "| habitat-lab", m.version("habitat-lab"), "| cuda", habitat_sim.cuda_enabled)
+import habitat, os
+root = os.path.dirname(habitat.__file__)
+for dirpath, _, files in os.walk(os.path.join(root, "config")):
+    for f in files:
+        if "objectnav" in f and "hm3d" in f:
+            print("config", os.path.relpath(os.path.join(dirpath, f), root))
+EOF
+echo "HAB SETUP DONE"
