@@ -551,7 +551,8 @@ def main():
     parser.add_argument("--count", type=int, default=1)
     parser.add_argument("--port", type=int, default=7950)
     parser.add_argument("--scenes", default="", help="comma-separated scene names (e.g. the train dev scenes)")
-    parser.add_argument("--stride", type=int, default=1, help="run every n-th episode (dev sampling across scenes)")
+    parser.add_argument("--stride", type=int, default=1,
+                        help="run every n-th episode; 0 = spread --count episodes evenly over the whole split")
     parser.add_argument("--no-tr", action="store_true", help="disable the termination rules")
     parser.add_argument("--calibrate", action="store_true", help="print GPS/compass after move_forward and turn_left")
     args = parser.parse_args()
@@ -573,7 +574,8 @@ def main():
                                                        "compass_sign": COMPASS_SIGN}, indent=2), encoding="utf-8")
     detector, planner = Detector(), Planner(tr=not args.no_tr)
     try:
-        for index in range(args.start, min(args.start + args.count * args.stride, sim.info["episodes"]), args.stride):
+        stride = args.stride or max(1, (sim.info["episodes"] - args.start) // args.count)
+        for index in range(args.start, min(args.start + args.count * stride, sim.info["episodes"]), stride):
             if index in done:
                 continue
             record = run_episode(sim, detector, planner, index, args.out)
