@@ -9,7 +9,8 @@
   Constants are those of the MuJoCo implementation (microduck_qwen/coordination.py), fixed a priori.
 - task_text(): the user text of the VLM request ("<n> robots need to find a <goal>"), n from the run, not fixed at two.
 - episode_end(): one JSON line per episode (CONAV_EPISODE_LOG) with habitat's metrics, so per-episode values survive
-  (main.py itself only prints running averages).
+  (main.py itself only prints running averages). CONAV_MAX_EPISODES > 0 ends the run after that many episodes
+  (short functional checks; benchmark runs leave it unset).
 """
 
 import json
@@ -24,8 +25,9 @@ NUM_AGENTS = int(os.environ.get("CONAV_NUM_AGENTS", "2"))
 CELL_M = 0.05                       # Co-NavGPT2 map resolution (5 cm)
 BETA = 0.5                          # cost weight per metre (as coordination.CostUtility)
 DISCOUNT_M = 1.5                    # utility discount radius (as coordination.CostUtility)
+MAX_EPISODES = int(os.environ.get("CONAV_MAX_EPISODES", "0"))
 RNG = np.random.default_rng(int(os.environ.get("CONAV_SEED", "0")))
-_state = {"start": time.time(), "calls": 0}
+_state = {"start": time.time(), "calls": 0, "episodes": 0}
 
 
 def task_text(goal):
@@ -86,7 +88,7 @@ def assign(message, chat, frontier_sizes, points, agents, obstacle_map, num_agen
 
 def episode_end(env, metrics, count, agents, args):
     if not LOG:
-        return
+        raise SystemExit("CONAV_EPISODE_LOG is not set")
     episode = env.current_episode
     flat = {}
     for key, value in metrics.items():
@@ -100,6 +102,9 @@ def episode_end(env, metrics, count, agents, args):
               "goal": episode.object_category, "planner": MODE, "num_agents": args.num_agents,
               "steps": int(agents[0].l_step), "assign_calls": _state["calls"], "wall_s": round(now - _state["start"], 1),
               "metrics": flat}
-    _state.update(start=now, calls=0)
+    _state.update(start=now, calls=0, episodes=_state["episodes"] + 1)
     with open(LOG, "a") as f:
         f.write(json.dumps(record) + "\n")
+    if MAX_EPISODES and _state["episodes"] >= MAX_EPISODES:
+        print(f"CONAV_MAX_EPISODES {MAX_EPISODES} reached", flush=True)
+        os._exit(0)
