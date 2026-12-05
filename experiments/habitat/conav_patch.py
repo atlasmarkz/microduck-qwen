@@ -4,7 +4,8 @@
 
 Every patch replaces one exact anchor and fails loudly if the anchor is missing, so a different upstream commit cannot
 be patched silently. Patches: no cv2 windows (headless VM); VLM model name from CONAV_VLM_MODEL; the VLM request's
-robot count from the run; frontier assignment and per-episode logging through experiments/habitat/conav_hooks.py.
+robot count from the run; frontier assignment and per-episode logging through experiments/habitat/conav_hooks.py;
+the top-view z-buffer loop vectorised (conav_hooks.top_view_update, identical result, speed only).
 """
 
 import sys
@@ -18,6 +19,15 @@ PATCHES = {
         ("model='gpt-4o'", "model=__import__('os').environ.get('CONAV_VLM_MODEL', 'gpt-4o')"),
         ('"text": "two robots need to find a " + navigation_instruct,',
          '"text": __import__("conav_hooks").task_text(navigation_instruct),'),
+    ],
+    # speed only, identical maps: the per-point z-buffer loop was about half of each step's wall time
+    "utils/explored_map_utils.py": [
+        ("        for i in range(len(points_explored)):\n"
+         "            if points_explored[i, 1] > self.z_buffer[exp_i_values[i], exp_j_values[i]]:\n"
+         "                self.z_buffer[exp_i_values[i], exp_j_values[i]] = points_explored[i, 1]\n"
+         "                self.top_view_map[exp_i_values[i], exp_j_values[i]] = (colors_explored[i] * 255).astype(np.uint8)\n",
+         "        __import__('conav_hooks').top_view_update(self.z_buffer, self.top_view_map, points_explored, "
+         "colors_explored, exp_i_values, exp_j_values)\n"),
     ],
     "main.py": [
         ("from utils import chat_utils\n", "from utils import chat_utils\nimport conav_hooks\n"),

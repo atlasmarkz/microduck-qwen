@@ -86,6 +86,28 @@ def assign(message, chat, frontier_sizes, points, agents, obstacle_map, num_agen
     raise ValueError(f"unknown CONAV_PLANNER {MODE!r}")
 
 
+def top_view_update(z_buffer, top_view_map, points, colors, ii, jj):
+    """Vectorised form of Co-NavGPT2's per-point z-buffer loop in explored_map_utils.Map_Extraction (identical result):
+    per cell, the highest point replaces the stored height and colour when strictly higher; among equal heights the
+    first point in order wins, as in the loop. Speed only (the loop was about half of each step's wall time)."""
+    y = points[:, 1]
+    idx = np.nonzero(~np.isnan(y))[0]
+    if idx.size == 0:
+        return
+    rows, cols = ii[idx] % z_buffer.shape[0], jj[idx] % z_buffer.shape[1]
+    cell = rows.astype(np.int64) * z_buffer.shape[1] + cols
+    order = np.lexsort((idx, -y[idx], cell))        # by cell, then highest first, then first in order
+    cell_sorted = cell[order]
+    first = np.ones(order.size, bool)
+    first[1:] = cell_sorted[1:] != cell_sorted[:-1]
+    win = order[first]                              # positions in idx of each cell's winner
+    r, c, p = rows[win], cols[win], idx[win]
+    higher = y[p] > z_buffer[r, c]
+    r, c, p = r[higher], c[higher], p[higher]
+    z_buffer[r, c] = y[p]
+    top_view_map[r, c] = (colors[p] * 255).astype(np.uint8)
+
+
 def episode_end(env, metrics, count, agents, args):
     if not LOG:
         raise SystemExit("CONAV_EPISODE_LOG is not set")
