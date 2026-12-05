@@ -44,6 +44,9 @@ cd /content/Co-NavGPT2
 # Patches (install time only): headless VM, local VLM endpoint/model.
 sed -i 's/^\(\s*\)cv2.imshow(/\1pass  # cv2.imshow(/; s/^\(\s*\)cv2.waitKey(1)/\1pass  # cv2.waitKey(1)/' utils/chat_utils.py
 sed -i "s/model='gpt-4o'/model=__import__('os').environ.get('CONAV_VLM_MODEL', 'gpt-4o')/" utils/chat_utils.py
+# Frontier IDs on the candidate maps are drawn with arial.ttf (not on Linux): Liberation Sans is metric-compatible.
+apt-get -qq update > /dev/null && apt-get -qq -y install fonts-liberation > /dev/null
+cp -f /usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf /content/Co-NavGPT2/arial.ttf
 mkdir -p data/datasets
 ln -sfn /content/data/scene_datasets data/scene_datasets
 ln -sfn /content/data/datasets/objectnav/hm3d/v2 data/datasets/objectnav_hm3d_v2
