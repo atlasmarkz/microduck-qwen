@@ -4,8 +4,9 @@
 #
 #   bash experiments/habitat/conav_setup.sh > /content/conav-setup.log 2>&1
 #
-# - Python 3.8 env (micromamba) with habitat-sim 0.2.1 (official conda package, headless, Bullet), habitat-lab v0.2.1
-#   with Co-NavGPT2's multi-robot `habitat` package copied over it, torch 2.0.1 + cu118, Co-NavGPT2's requirements.
+# - Python 3.8 env (micromamba) with habitat-sim 0.2.2 (official conda package, headless, Bullet), habitat-lab v0.2.2
+#   with Co-NavGPT2's multi-robot `habitat` package copied over it (its README says v0.2.1, but its tasks/nav/nav.py
+#   needs Episode._reset_shortest_path_cache_hook, which only v0.2.2 / challenge-2022 has; MCoCoNav uses that tag too), torch 2.0.1 + cu118, Co-NavGPT2's requirements.
 # - Co-NavGPT2 at a pinned commit in /content/Co-NavGPT2, with three install-time patches (sed, below): no cv2 windows
 #   on a headless VM, and the VLM model name / endpoint from the environment (OPENAI_BASE_URL, CONAV_VLM_MODEL) so the
 #   local Qwen3-VL-4B server (experiments/habitat/qwen_openai_server.py) replaces GPT-4o.
@@ -23,17 +24,18 @@ if [ ! -x "$MM" ]; then
   mkdir -p /content/micromamba
   curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C /content/micromamba bin/micromamba
 fi
-if [ ! -x /content/mamba/envs/conav/bin/python ]; then
-  $MM create -y -n conav -c conda-forge -c aihabitat python=3.8 "habitat-sim=0.2.1" withbullet headless
+if ! /content/mamba/envs/conav/bin/python -c "import habitat_sim; assert habitat_sim.__version__ == '0.2.2'" 2>/dev/null; then
+  rm -rf /content/mamba/envs/conav
+  $MM create -y -n conav -c conda-forge -c aihabitat python=3.8 "habitat-sim=0.2.2" withbullet headless
 fi
 PY=/content/mamba/envs/conav/bin/python
 $PY -m pip install -q torch==2.0.1 torchvision==0.15.2 --index-url https://download.pytorch.org/whl/cu118
 [ -d /content/habitat-lab ] || git clone -q https://github.com/facebookresearch/habitat-lab.git /content/habitat-lab
-git -C /content/habitat-lab checkout -q tags/v0.2.1
+git -C /content/habitat-lab checkout -q -f tags/v0.2.2
 [ -d /content/Co-NavGPT2 ] || git clone -q https://github.com/ybgdgh/Co-NavGPT2.git /content/Co-NavGPT2
 git -C /content/Co-NavGPT2 checkout -q "$CONAV_COMMIT"
 cp -r /content/Co-NavGPT2/multi-robot-setting/habitat/. /content/habitat-lab/habitat/
-# habitat-lab v0.2.1 (MIT) squeezes cv2.applyColorMap's output on an axis newer OpenCV no longer has: make it shape-free.
+# habitat-lab v0.2.2 (MIT) squeezes cv2.applyColorMap's output on an axis newer OpenCV no longer has: make it shape-free.
 sed -i 's/)\.squeeze(1)\[:, ::-1\]/).reshape(-1, 3)[:, ::-1]/' /content/habitat-lab/habitat/utils/visualizations/maps.py
 grep -n -A2 "COLORMAP_JET" /content/habitat-lab/habitat/utils/visualizations/maps.py | head -6
 $PY -m pip install -q -e /content/habitat-lab
