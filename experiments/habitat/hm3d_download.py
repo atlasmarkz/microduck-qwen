@@ -52,6 +52,9 @@ def main():
         with tarfile.open(cache / name) as tar:
             tar.extractall(target, filter="data")
     del auth
+    minival = scenes / "minival"       # val_mini episodes reference hm3d_v0.2/minival/<scene>; those scenes are val scenes
+    if not minival.exists():
+        minival.symlink_to("val", target_is_directory=True)
     episodes = ROOT / "datasets/objectnav/hm3d/v2"
     if not (episodes / "val").exists():
         fetch(EPISODES, cache / "objectnav_hm3d_v2.zip")
