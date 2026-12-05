@@ -23,6 +23,7 @@ import argparse
 import heapq
 import json
 import math
+import os
 from pathlib import Path
 import random
 import time
@@ -31,9 +32,12 @@ import numpy as np
 
 UNKNOWN, FREE, OCCUPIED = 0, 1, 2
 CELL = 0.10
-HALF_WINDOW_M = 7.2
-OBS_CELL = 0.20
-OBS = int(2 * HALF_WINDOW_M / OBS_CELL)          # 72
+# World size from MICRODUCK_WORLD ("2x2" default, or "3x3"); the window is start-centred and must cover every room from
+# any start room (2x2: up to 5.4 m, 3x3: up to 9.0 m). The policy input stays 72 x 72; 3x3 pools 0.3 m cells.
+WORLD = tuple(int(v) for v in os.environ.get("MICRODUCK_WORLD", "2x2").lower().split("x"))
+HALF_WINDOW_M, OBS_CELL, MAX_GLOBAL = {(2, 2): (7.2, 0.20, 20), (3, 3): (10.8, 0.30, 30)}[WORLD]
+N_CELLS = round(2 * HALF_WINDOW_M / CELL)          # 144 (2x2) / 216 (3x3)
+OBS = round(2 * HALF_WINDOW_M / OBS_CELL)          # 72
 GOAL_GRID = 12
 HFOV = math.radians(97.0)
 RANGE_M = 4.0
@@ -41,7 +45,6 @@ SEE_M = 3.0
 BODY_M = 0.19                                     # robot radius 0.14 m + 0.05 m margin for traversability
 STEP_M = 0.25
 LOCAL_STEPS = 25
-MAX_GLOBAL = 20
 SEEN_BONUS = 2.5
 TRAIN_SEEDS = (124000, 125000)
 
@@ -65,10 +68,10 @@ class World:
         from .vision_world import make_world
 
         self.seed = seed
-        self.scene = make_world(seed, (2, 2), 1.0)
+        self.scene = make_world(seed, WORLD, 1.0)
         rng = random.Random(seed)
         self.colour = unique_target(self.scene, rng)
-        self.n = int(2 * HALF_WINDOW_M / CELL)
+        self.n = N_CELLS
         xs = -HALF_WINDOW_M + (np.arange(self.n) + 0.5) * CELL
         self.cx, self.cy = np.meshgrid(xs, xs, indexing="ij")
         clearance = np.full(self.cx.shape, np.inf)
@@ -193,7 +196,7 @@ class Agent:
 def observation(agent, others=()):
     """4 x 72 x 72 start-centred window: obstacles, explored, own position, own trajectory (max-pooled 2 x 2)."""
     m = agent.map
-    k = int(OBS_CELL / CELL)
+    k = round(OBS_CELL / CELL)
     def pool(a):
         return a.reshape(OBS, k, OBS, k).max(axis=(1, 3)).astype(np.float32)
     position = np.zeros_like(agent.trajectory)

@@ -415,7 +415,8 @@ class VLFM(Coordinator):
         return best[1] if best else {}
 
 
-SEMEXP_POLICY = "experiments/benchmark-v1/semexp-v2/policy.pt"
+SEMEXP_POLICY = {(2, 2): "experiments/benchmark-v1/semexp-v2/policy.pt",   # trained on 2x2 training layouts
+                 (3, 3): "experiments/benchmark-v1/semexp-v3/policy.pt"}   # trained on 3x3 training layouts
 
 
 class MultiSemExp(Coordinator):
@@ -435,36 +436,37 @@ class MultiSemExp(Coordinator):
         super().__init__(ducks, seed, **kwargs)
         import numpy as np
         import torch
-        self.trajectories = {d: np.zeros((144, 144), dtype=bool) for d in range(ducks)}
+        from .semexp import N_CELLS
+        self.trajectories = {d: np.zeros((N_CELLS, N_CELLS), dtype=bool) for d in range(ducks)}
         self.generator = torch.Generator().manual_seed(int(seed))
 
     @classmethod
     def net(cls):
         if cls._net is None:
             from . import ROOT
-            from .semexp import load_policy
-            cls._net = load_policy(ROOT / SEMEXP_POLICY)
+            from .semexp import WORLD, load_policy
+            cls._net = load_policy(ROOT / SEMEXP_POLICY[WORLD])
         return cls._net
 
     def publish(self, duck, position):
         super().publish(duck, position)
-        from .semexp import CELL, HALF_WINDOW_M
+        from .semexp import CELL, HALF_WINDOW_M, N_CELLS
         i = int((position[0] + HALF_WINDOW_M) / CELL)
         j = int((position[1] + HALF_WINDOW_M) / CELL)
-        if 0 <= i < 144 and 0 <= j < 144:
+        if 0 <= i < N_CELLS and 0 <= j < N_CELLS:
             with self.lock:
                 self.trajectories[duck][i, j] = True
 
     def observation(self, duck, position, mapper):
         import numpy as np
-        from .semexp import OBS, OBS_CELL, CELL, HALF_WINDOW_M, OCCUPIED, UNKNOWN
+        from .semexp import OBS, OBS_CELL, CELL, HALF_WINDOW_M, N_CELLS, OCCUPIED, UNKNOWN
 
         lo = mapper.index(-HALF_WINDOW_M + CELL / 2, -HALF_WINDOW_M + CELL / 2)
-        window = mapper.grid[int(lo[0]):int(lo[0]) + 144, int(lo[1]):int(lo[1]) + 144]
-        here = np.zeros((144, 144), dtype=bool)
+        window = mapper.grid[int(lo[0]):int(lo[0]) + N_CELLS, int(lo[1]):int(lo[1]) + N_CELLS]
+        here = np.zeros((N_CELLS, N_CELLS), dtype=bool)
         i, j = int((position[0] + HALF_WINDOW_M) / CELL), int((position[1] + HALF_WINDOW_M) / CELL)
         here[max(i - 2, 0):i + 3, max(j - 2, 0):j + 3] = True
-        k = int(OBS_CELL / CELL)
+        k = round(OBS_CELL / CELL)
 
         def pool(a):
             return a.reshape(OBS, k, OBS, k).max(axis=(1, 3)).astype(np.float32)

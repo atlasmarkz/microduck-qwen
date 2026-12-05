@@ -166,7 +166,9 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--port", type=int, default=7931)
     parser.add_argument("--max-seed-scan", type=int, default=200)
+    parser.add_argument("--world", type=int, nargs=2, default=(2, 2), metavar=("ROWS", "COLS"), help="rooms of the world")
     args = parser.parse_args()
+    os.environ["MICRODUCK_WORLD"] = "x".join(map(str, args.world))  # read by semexp (Multi-SemExp's window and policy)
     from .vision_world import make_world
     from .agent import AgentPlanner
 
@@ -174,11 +176,12 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     shared = SharedPlanner(AgentPlanner(args.adapter))
     report = {"arm": args.arm, "ducks": args.ducks, "adapter": shared.adapter,
-              "termination": os.environ.get("MICRODUCK_TERMINATION", "0") != "0", "episodes": [], "skipped_seeds": []}
+              "termination": os.environ.get("MICRODUCK_TERMINATION", "0") != "0", "world": list(args.world),
+              "episodes": [], "skipped_seeds": []}
     seed, done = args.seeds, 0
     while done < args.count and seed < args.seeds + args.max_seed_scan:
         rng = random.Random(seed)
-        colour = unique_target(make_world(seed, (2, 2), 1.0), rng)
+        colour = unique_target(make_world(seed, tuple(args.world), 1.0), rng)
         if colour is None:
             report["skipped_seeds"].append(seed)
             seed += 1
@@ -187,7 +190,7 @@ def main():
         scene_dir = output / f"seed-{seed}"
         scene_dir.mkdir(exist_ok=True)
         process, log, info, failures = start_scene(scene_dir, seed, "none", args.port, collect_gt=True,
-                                                   world=(2, 2), density=1.0, ducks=args.ducks)
+                                                   world=tuple(args.world), density=1.0, ducks=args.ducks)
         try:
             episode = run_team_episode(scene_dir / "team", info, instruction, colour, shared, args.arm, args.ducks, seed)
         finally:
