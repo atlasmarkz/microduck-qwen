@@ -68,5 +68,60 @@ def main():
           "episodes:", sorted(p.name for p in episodes.glob("*")))
 
 
+def train_subset(count):
+    """Development scenes from the TRAIN split (never val): the first `count` scenes with semantic annotations, streamed
+    from the train archives, extracted under hm3d_v0.2/train/, stopping as soon as those scenes are complete."""
+    auth = (os.environ.pop("MATTERPORT_TOKEN_ID", ""), os.environ.pop("MATTERPORT_TOKEN_SECRET", ""))
+    if not all(auth):
+        raise SystemExit("MATTERPORT_TOKEN_ID / MATTERPORT_TOKEN_SECRET not set")
+    scenes = ROOT / "scene_datasets/hm3d_v0.2"
+    target = scenes / "train"
+    target.mkdir(parents=True, exist_ok=True)
+
+    def stream(name, keep, dest, pick=None):
+        chosen = []
+        with requests.get(MATTERPORT + name, auth=auth, stream=True, timeout=120) as r:
+            r.raise_for_status()
+            with tarfile.open(fileobj=r.raw, mode="r|") as tar:
+                for member in tar:
+                    parts = member.name.lstrip("./").split("/")
+                    top = parts[0] if parts else ""
+                    if pick is not None and top not in chosen and len(parts) > 1 and top[:5].isdigit():
+                        if len(chosen) >= pick:
+                            break
+                        chosen.append(top)
+                    if keep(top, chosen):
+                        tar.extract(member, dest, filter="data")
+        return chosen
+
+    stream("hm3d-train-semantic-configs-v0.2.tar", lambda top, chosen: True, scenes)
+    chosen = stream("hm3d-train-semantic-annots-v0.2.tar", lambda top, chosen: top in chosen, target, pick=count)
+    print("TRAIN SCENES", " ".join(chosen), flush=True)
+    wanted = set(chosen)
+    seen = set()
+
+    def keep_habitat(top, _):
+        if top in wanted:
+            seen.add(top)
+            return True
+        return False
+
+    with requests.get(MATTERPORT + "hm3d-train-habitat-v0.2.tar", auth=auth, stream=True, timeout=120) as r:
+        r.raise_for_status()
+        with tarfile.open(fileobj=r.raw, mode="r|") as tar:
+            for member in tar:
+                top = member.name.lstrip("./").split("/")[0]
+                if seen == wanted and top not in wanted:
+                    break                      # archives are sorted by scene: all chosen scenes are complete
+                if keep_habitat(top, None):
+                    tar.extract(member, target, filter="data")
+    del auth
+    print("TRAIN SUBSET READY", len(list(target.glob("*/*.basis.glb"))), "meshes", flush=True)
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    if len(sys.argv) > 2 and sys.argv[1] == "--train-subset":
+        train_subset(int(sys.argv[2]))
+    else:
+        main()

@@ -29,7 +29,7 @@ from habitat.config.default import get_config
 from omegaconf import OmegaConf
 
 
-def build_config(data, split):
+def build_config(data, split, scenes=None):
     config = get_config("benchmark/nav/objectnav/objectnav_hm3d.yaml")
     OmegaConf.set_readonly(config, False)
     config.habitat.dataset.data_path = f"{data}/datasets/objectnav/hm3d/v2/{{split}}/{{split}}.json.gz"
@@ -39,6 +39,8 @@ def build_config(data, split):
     configs = glob.glob(f"{data}/scene_datasets/hm3d_v0.2/hm3d_annotated_{scene_split}_basis.scene_dataset_config.json")
     config.habitat.simulator.scene_dataset = configs[0]
     config.habitat.environment.iterator_options.shuffle = False
+    if scenes:
+        config.habitat.dataset.content_scenes = scenes    # e.g. the train-split development scenes on disk
     return config
 
 
@@ -54,8 +56,9 @@ def main():
     parser.add_argument("--split", default="val")
     parser.add_argument("--port", type=int, default=7950)
     parser.add_argument("--data", default=os.environ.get("HABITAT_DATA", "/content/data"))
+    parser.add_argument("--scenes", default="", help="comma-separated scene names (content_scenes); default all")
     args = parser.parse_args()
-    config = build_config(args.data, args.split)
+    config = build_config(args.data, args.split, [s for s in args.scenes.split(",") if s] or None)
     env = habitat.Env(config=config)
     episodes = list(env.episodes)
     sim = config.habitat.simulator

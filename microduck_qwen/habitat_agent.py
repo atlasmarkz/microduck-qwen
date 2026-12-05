@@ -38,7 +38,7 @@ from . import ROOT
 CELL = 0.05
 MAP_M = 50.0
 DETECT_SCORE = 0.6
-APPROACH_M = 0.8
+APPROACH_M = 1.0                    # ObjectNav viewpoints: navigable points within 1 m of the object
 INFLATE_M = 0.25                    # agent radius 0.18 m + margin
 FLOOR_Z, CEILING_Z = 0.15, 1.6      # points between these heights above the floor are obstacles
 MAX_RANGE_M = 4.5
@@ -56,11 +56,12 @@ SERVER = ROOT / "experiments/habitat/hab_server.py"
 
 # ---- simulator client ----------------------------------------------------------------------------------------------
 class Sim:
-    def __init__(self, port=7950, split="val", start_server=True):
+    def __init__(self, port=7950, split="val", start_server=True, scenes=""):
         self.process = None
         if start_server:
             log = open(Path(tempfile.gettempdir()) / f"hab-server-{port}.log", "w")
-            self.process = subprocess.Popen([HAB_PY, "-u", str(SERVER), "--split", split, "--port", str(port)],
+            self.process = subprocess.Popen([HAB_PY, "-u", str(SERVER), "--split", split, "--port", str(port),
+                                             "--scenes", scenes],
                                             stdout=log, stderr=subprocess.STDOUT, cwd="/content")
         for _ in range(240):
             try:
@@ -131,7 +132,23 @@ class Map:
         wz = self.cam_h - down
         return wx, wy, wz, u, v
 
+    def carve(self, x, y, ex, ey):
+        length = math.hypot(ex - x, ey - y)
+        steps = max(int(length / (CELL / 2)), 1)
+        ts = np.linspace(0, 1, steps, endpoint=False)
+        ci = np.round((x + ts * (ex - x)) / CELL).astype(int) + self.n // 2
+        cj = np.round((y + ts * (ey - y)) / CELL).astype(int) + self.n // 2
+        keep = (ci >= 0) & (ci < self.n) & (cj >= 0) & (cj < self.n)
+        ci, cj = ci[keep], cj[keep]
+        self.grid[ci, cj] = np.where(self.grid[ci, cj] == OCCUPIED, OCCUPIED, FREE)
+
     def update(self, depth, x, y, yaw):
+        # Columns that see nothing within range (all depth at or beyond MAX_RANGE_M, e.g. through a doorway) are open
+        # space up to the range limit.
+        sub = depth[::4, ::4]
+        for col in np.flatnonzero((sub >= MAX_RANGE_M).all(axis=0)):
+            angle = yaw - math.atan((col * 4 - self.cx) / self.fx)
+            self.carve(x, y, x + MAX_RANGE_M * math.cos(angle), y + MAX_RANGE_M * math.sin(angle))
         wx, wy, wz, u, _ = self.points(depth, x, y, yaw)
         i0, j0 = self.index(x, y)
         self.visited[i0, j0] = True
@@ -150,14 +167,7 @@ class Map:
             else:
                 k = np.argmax(dist)
                 end, hit = (ox[k], oy[k]), False
-            length = math.hypot(end[0] - x, end[1] - y)
-            steps = max(int(length / (CELL / 2)), 1)
-            ts = np.linspace(0, 1, steps, endpoint=False)
-            ci = np.round((x + ts * (end[0] - x)) / CELL).astype(int) + self.n // 2
-            cj = np.round((y + ts * (end[1] - y)) / CELL).astype(int) + self.n // 2
-            keep = (ci >= 0) & (ci < self.n) & (cj >= 0) & (cj < self.n)
-            ci, cj = ci[keep], cj[keep]
-            self.grid[ci, cj] = np.where(self.grid[ci, cj] == OCCUPIED, OCCUPIED, FREE)
+            self.carve(x, y, end[0], end[1])
             if hit:
                 hi, hj = self.index(*end)
                 if 0 <= hi < self.n and 0 <= hj < self.n:
@@ -181,7 +191,7 @@ class Map:
         return (slice(max(lo[0] - m, 0), min(hi[0] + m + 1, self.n)), slice(max(lo[1] - m, 0), min(hi[1] + m + 1, self.n)))
 
     def costs(self, x, y):
-        """Geodesic cost field (metres) over known free space with obstacles inflated, the robot cell always free;
+        """Geodesic cost field (metres) over non-obstacle space with obstacles inflated, the robot cell always free;
         computed in the known window and returned full-size (inf outside), with a traceback in full-map indices."""
         from scipy import ndimage
         from skimage.graph import MCP_Geometric
@@ -191,7 +201,9 @@ class Map:
         r = int(round(INFLATE_M / CELL))
         disk = np.hypot(*np.mgrid[-r:r + 1, -r:r + 1]) <= r
         blocked = ndimage.binary_dilation(grid == OCCUPIED, structure=disk)
-        passable_w = (grid == FREE) & ~blocked
+        # As SemExp's local planner: unknown space is traversable, only observed obstacles (inflated) block. Free space
+        # from depth is only seen along camera rays, so requiring known-free cells cuts the robot off from open space.
+        passable_w = ~blocked
         i0, j0 = self.index(x, y)
         a, b = i0 - win[0].start, j0 - win[1].start
         passable_w[max(a - 2, 0):a + 3, max(b - 2, 0):b + 3] = True
@@ -388,8 +400,9 @@ class Episode:
         return result
 
     def approach(self):
-        """Walk to a reachable cell within APPROACH_M of the goal estimate, then face it. While no such cell is reachable
-        (the space next to the goal is still unknown), walk to the reachable cell closest to the goal, observe, repeat."""
+        """Walk to the reachable cell closest to the goal estimate, then face it; arrival when that cell is within
+        APPROACH_M (the ObjectNav viewpoint radius: navigable points within 1 m of the object). While the closest
+        reachable cell is farther, walk there, look at the goal and repeat as the map grows."""
         if self.target is None:
             return "no detected target"
         n = self.map.n
@@ -406,17 +419,15 @@ class Episode:
             if not reachable.any():
                 return "unreachable"
             closest = float(dist[reachable].min())
-            limit = max(APPROACH_M, closest + 0.05)
-            result = self.follow(lambda passable, field: passable & np.isfinite(field) & (dist <= limit))
-            if result not in ("arrived",):
+            result = self.follow(lambda passable, field: passable & np.isfinite(field) & (dist <= closest + 0.05))
+            if result != "arrived":
                 return result
+            self.turn_towards(tx, ty)
             if closest <= APPROACH_M:
-                self.turn_towards(tx, ty)
                 return "arrived"
             if closest > best - 0.1:             # no progress towards the goal
                 return "unreachable"
             best = closest
-            self.turn_towards(tx, ty)            # look at the goal to map the space around it
         return "unreachable"
 
 
@@ -539,6 +550,8 @@ def main():
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--count", type=int, default=1)
     parser.add_argument("--port", type=int, default=7950)
+    parser.add_argument("--scenes", default="", help="comma-separated scene names (e.g. the train dev scenes)")
+    parser.add_argument("--stride", type=int, default=1, help="run every n-th episode (dev sampling across scenes)")
     parser.add_argument("--no-tr", action="store_true", help="disable the termination rules")
     parser.add_argument("--calibrate", action="store_true", help="print GPS/compass after move_forward and turn_left")
     args = parser.parse_args()
@@ -554,13 +567,13 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     results = args.out / "episodes.jsonl"
     done = {json.loads(line)["index"] for line in results.open(encoding="utf-8")} if results.exists() else set()
-    sim = Sim(args.port, args.split)
+    sim = Sim(args.port, args.split, scenes=args.scenes)
     (args.out / "config.json").write_text(json.dumps({**sim.info, "detect_score": DETECT_SCORE, "approach_m": APPROACH_M,
                                                        "max_decisions": MAX_DECISIONS, "tr": not args.no_tr,
                                                        "compass_sign": COMPASS_SIGN}, indent=2), encoding="utf-8")
     detector, planner = Detector(), Planner(tr=not args.no_tr)
     try:
-        for index in range(args.start, min(args.start + args.count, sim.info["episodes"])):
+        for index in range(args.start, min(args.start + args.count * args.stride, sim.info["episodes"]), args.stride):
             if index in done:
                 continue
             record = run_episode(sim, detector, planner, index, args.out)
