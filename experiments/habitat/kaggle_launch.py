@@ -14,6 +14,7 @@ needed by --mode run) stay attached.
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -35,10 +36,11 @@ def kaggle(*args, check=True):
 
 
 def username():
-    m = re.search(r"username:\s*(\S+)", kaggle("config", "view"))
-    if not m or m.group(1) in ("None", ""):
-        raise SystemExit("no Kaggle username configured: the user sets up the Kaggle API token first")
-    return m.group(1)
+    # from the environment, not `kaggle config view` (which can echo credentials) and not stored in this repository
+    name = os.environ.get("KAGGLE_USERNAME", "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+        raise SystemExit("set KAGGLE_USERNAME to the Kaggle account name (the API token is set up by the user)")
+    return name
 
 
 def git(*args):
