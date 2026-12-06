@@ -51,25 +51,37 @@ def git(*args):
     return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def push(a):
+def job_source(job):
+    """cloud_job.py with JOB and BUNDLE (BUNDLE_PATHS at job["commit"]) written in."""
+    source = (ROOT / "experiments/habitat/cloud_job.py").read_text(encoding="utf-8")
+    marker = "JOB = {}  # written by kaggle_launch.py"
+    bmarker = 'BUNDLE = ""  # written by kaggle_launch.py'
+    assert marker in source and bmarker in source
+    bundle = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar.gz", job["commit"], *BUNDLE_PATHS],
+                            capture_output=True, check=True).stdout
+    source = source.replace(bmarker, f'BUNDLE = "{base64.b64encode(bundle).decode()}"', 1)
+    return source.replace(marker, "JOB = " + json.dumps(job), 1)
+
+
+def make_job(a, platform, out_root):
     commit = git("rev-parse", "HEAD")
     if not git("branch", "-r", "--contains", commit):
-        raise SystemExit(f"commit {commit[:7]} is not on GitHub yet: push it first (the kernel clones it)")
-    job = {"name": a.name, "commit": commit, "mode": a.mode, "deadline_h": a.deadline_h}
+        raise SystemExit(f"commit {commit[:7]} is not on GitHub yet: push it first (records must name a pushed commit)")
+    job = {"name": a.name, "commit": commit, "mode": a.mode, "deadline_h": a.deadline_h, "platform": platform,
+           "out_root": out_root}
     if a.mode == "run":
         job["run"] = {"split": a.split, "agents": a.agents, "P": a.P, "planner": a.planner,
                       "scenes": [s for s in (a.scenes or "").split(",") if s], "max_episodes": a.max_episodes,
                       "env": dict(kv.split("=", 1) for kv in a.env)}
-    source = (ROOT / "experiments/habitat/kaggle_job.py").read_text(encoding="utf-8")
-    marker = "JOB = {}  # written by kaggle_launch.py"
-    bmarker = 'BUNDLE = ""  # written by kaggle_launch.py'
-    assert marker in source and bmarker in source
-    bundle = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar.gz", commit, *BUNDLE_PATHS],
-                            capture_output=True, check=True).stdout
-    source = source.replace(bmarker, f'BUNDLE = "{base64.b64encode(bundle).decode()}"', 1)
+    return job
+
+
+def push(a):
+    job = make_job(a, "kaggle", "/kaggle/working")
+    source = job_source(job)
     slug = f"conav-{a.worker}"
     with tempfile.TemporaryDirectory() as d:
-        (Path(d) / "job.py").write_text(source.replace(marker, "JOB = " + json.dumps(job), 1), encoding="utf-8")
+        (Path(d) / "job.py").write_text(source, encoding="utf-8")
         (Path(d) / "kernel-metadata.json").write_text(json.dumps({
             "id": f"{username()}/{slug}", "title": slug, "code_file": "job.py", "language": "python",
             "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_tpu": False,

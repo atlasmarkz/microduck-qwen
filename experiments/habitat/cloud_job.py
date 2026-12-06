@@ -1,15 +1,19 @@
-"""Kaggle worker for the Habitat runs: one private script kernel per worker slot (GPU T4 x2, internet on), pushed with a
-job by kaggle_launch.py. Everything is installed per session exactly as on Colab (same scripts, same pins).
+"""Cloud worker for the Habitat runs (Kaggle and Modal), started with a job by kaggle_launch.py (a private Kaggle script
+kernel, GPU T4 x2, internet on) or modal_launch.py (a Modal T4 function). Everything is installed per session exactly
+as on Colab (same scripts, same pins).
 
 JOB (written in by kaggle_launch.py):
-  name        output folder under /kaggle/working
+  name        output folder under out_root
+  platform    "kaggle" | "modal" (recorded in every episode record)
+  out_root    /kaggle/working (Kaggle's saved outputs) or the Modal volume mount
   commit      microduck-qwen commit whose files are bundled into the kernel (BUNDLE; the repository is private, so the
               kernel needs no GitHub credentials)
   mode        "probe": hardware, EGL + habitat-sim rendering on a public test scene, the Qwen server's chat and
               /v1/score endpoints (no HM3D, no secrets);
               "run": conav_par.sh over HM3D v0.2 val (downloaded with the user's Matterport token, read from this
               kernel's Kaggle Secrets MATTERPORT_TOKEN_ID / MATTERPORT_TOKEN_SECRET and passed only to the download
-              process; never printed)
+              process; never printed). On Modal the same two values arrive as environment variables from the user's
+              Modal secret and are removed from the environment before anything else starts
   run         {"split", "agents", "P", "planner", "scenes": [...], "max_episodes", "env": {...}}
   deadline_h  a run is stopped this many hours after the session starts, so finished episodes are saved inside
               Kaggle's session limit (episodes.jsonl is appended per episode)
@@ -32,7 +36,10 @@ JOB = {}  # written by kaggle_launch.py
 BUNDLE = ""  # written by kaggle_launch.py
 
 START = time.time()
-WORK = "/kaggle/working/" + JOB["name"]
+# Modal: the token arrives in the environment (the user's Modal secret); take it out before any child process starts
+TOKEN = {k: os.environ.pop(k) for k in ("MATTERPORT_TOKEN_ID", "MATTERPORT_TOKEN_SECRET") if k in os.environ}
+PLATFORM = JOB.get("platform", "kaggle")
+WORK = JOB.get("out_root", "/kaggle/working") + "/" + JOB["name"]
 REPO = "/content/microduck-qwen"
 # the Colab VM's agent-side versions (2026-12-06, conav-h; torch from the PyTorch index matching the driver)
 COLAB = {"torch": "2.14.1", "torchvision": "0.29.1", "accelerate": "1.16.0", "huggingface-hub": "1.33.0",
@@ -207,15 +214,19 @@ def probe():
 
 def run():
     r = JOB["run"]
-    from kaggle_secrets import UserSecretsClient  # Kaggle's own client; the values stay in this process's memory
-    try:
-        client = UserSecretsClient()
-        child = dict(os.environ, HABITAT_DATA="/content/data",
-                     MATTERPORT_TOKEN_ID=client.get_secret("MATTERPORT_TOKEN_ID"),
-                     MATTERPORT_TOKEN_SECRET=client.get_secret("MATTERPORT_TOKEN_SECRET"))
-    except Exception as e:
-        raise SystemExit(f"SECRETS MISSING ({type(e).__name__}): attach MATTERPORT_TOKEN_ID and "
-                         "MATTERPORT_TOKEN_SECRET to this notebook (Add-ons > Secrets)")
+    if len(TOKEN) == 2:   # Modal secret
+        child = dict(os.environ, HABITAT_DATA="/content/data", **TOKEN)
+    else:
+        from kaggle_secrets import UserSecretsClient  # Kaggle's own client; the values stay in this process's memory
+        try:
+            client = UserSecretsClient()
+            child = dict(os.environ, HABITAT_DATA="/content/data",
+                         MATTERPORT_TOKEN_ID=client.get_secret("MATTERPORT_TOKEN_ID"),
+                         MATTERPORT_TOKEN_SECRET=client.get_secret("MATTERPORT_TOKEN_SECRET"))
+        except Exception as e:
+            raise SystemExit(f"SECRETS MISSING ({type(e).__name__}): attach MATTERPORT_TOKEN_ID and "
+                             "MATTERPORT_TOKEN_SECRET to this notebook (Add-ons > Secrets)")
+    TOKEN.clear()
     t0 = time.time()
     dl = subprocess.Popen(["python3", "-u", "experiments/habitat/hm3d_download.py"], cwd=REPO, env=child,
                           stdout=open(f"{WORK}/hm3d-download.log", "w"), stderr=subprocess.STDOUT)
@@ -226,7 +237,7 @@ def run():
         log(open(f"{WORK}/hm3d-download.log").read()[-3000:])
         raise SystemExit("HM3D DOWNLOAD FAILED")
     phase("data_and_qwen", t0)
-    env = dict(os.environ, CONAV_PLATFORM="kaggle", CONAV_PLANNER=r["planner"],
+    env = dict(os.environ, CONAV_PLATFORM=PLATFORM, CONAV_PLANNER=r["planner"],
                **{k: str(v) for k, v in r.get("env", {}).items()})
     if r.get("max_episodes"):
         env["CONAV_MAX_EPISODES"] = str(r["max_episodes"])
