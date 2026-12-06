@@ -21,6 +21,8 @@ export OPENAI_BASE_URL=http://127.0.0.1:8000/v1 OPENAI_API_KEY=local CONAV_VLM_M
 # conav_hooks.py: CONAV_PLANNER = vlm (Co-NavGPT) | greedy | cost_utility | random; one JSON line per episode.
 mkdir -p "$out"
 export PYTHONPATH="$repo/experiments/habitat${PYTHONPATH:+:$PYTHONPATH}" CONAV_EPISODE_LOG="$out/episodes.jsonl"   CONAV_NUM_AGENTS="$agents" CONAV_PLANNER="${CONAV_PLANNER:-vlm}" CONAV_SEED="${CONAV_SEED:-0}"
+# CONAV_DET=1: per-detection records and crops in OUT/detections (CoVer-Nav calibration data; train-derived splits only)
+export CONAV_DET_DIR="${CONAV_DET:+$out/detections}"
 cd /content/Co-NavGPT2
 # CONAV_SCENES="a,b,...": this process runs only those scenes (DATASET.CONTENT_SCENES; conav_par.sh splits a split's
 # scenes across parallel processes this way). The config variant lives next to the output.

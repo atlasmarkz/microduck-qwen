@@ -35,7 +35,8 @@ PATCHES = {
     # CONAV_ORACLE_VERIFY=1)
     "agents/vlm_agents.py": [
         ("                self.object_pcd += camera_object_pcd\n",
-         "                if __import__('conav_hooks').keep_detection(self, camera_object_pcd):\n"
+         "                if __import__('conav_hooks').keep_detection(self, camera_object_pcd, "
+         "float(detections.confidence[mask_idx]), detections.xyxy[mask_idx], image, depth, mask):\n"
          "                    self.object_pcd += camera_object_pcd\n"),
     ],
     "main.py": [

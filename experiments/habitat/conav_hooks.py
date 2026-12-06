@@ -148,12 +148,46 @@ def _on_target(agent, pts, sample=200):
     return float(np.mean((dist <= ON_TARGET_M) & (dy > -0.5) & (dy < 2.5)))
 
 
-def keep_detection(agent, camera_object_pcd):
+DET_DIR = os.environ.get("CONAV_DET_DIR", "")   # per-detection records + crops (calibration data, train split only)
+CROPS_PER_EPISODE = 40
+
+
+def _log_detection(agent, frac, conf, xyxy, image, depth, mask):
+    import cv2
+
+    os.makedirs(DET_DIR, exist_ok=True)
+    episode = _state["episodes"] + 1
+    s = _gt["agents"][agent.agent_id]
+    crop = None
+    if s["crops"] < CROPS_PER_EPISODE:
+        h, w = image.shape[:2]
+        x0, y0, x1, y1 = [int(v) for v in xyxy]
+        mx, my = (x1 - x0) // 5, (y1 - y0) // 5
+        patch = image[max(y0 - my, 0):min(y1 + my, h), max(x0 - mx, 0):min(x1 + mx, w)]
+        if patch.size:
+            scale = 224.0 / max(patch.shape[:2])
+            if scale < 1:
+                patch = cv2.resize(patch, (int(patch.shape[1] * scale), int(patch.shape[0] * scale)))
+            crop = f"ep{episode:04d}_r{agent.agent_id}_s{agent.l_step:03d}_{s['crops']:02d}.jpg"
+            cv2.imwrite(os.path.join(DET_DIR, crop), patch, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            s["crops"] += 1
+    d = np.asarray(depth)[np.asarray(mask, bool)] if mask is not None else np.array([])
+    rec = {"episode": episode, "robot": agent.agent_id, "step": int(agent.l_step), "conf": round(conf, 4),
+           "xyxy": [round(float(v), 1) for v in xyxy], "depth_median": round(float(np.median(d)), 3) if d.size else None,
+           "mask_px": int(d.size), "on_target": round(frac, 3), "crop": crop}
+    with open(os.path.join(DET_DIR, "detections.jsonl"), "a") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+def keep_detection(agent, camera_object_pcd, conf=None, xyxy=None, image=None, depth=None, mask=None):
     """Called for every target-class detection before Co-NavGPT2 adds it to agent.object_pcd; returns whether to add."""
-    on = _on_target(agent, np.asarray(camera_object_pcd.points)) >= 0.5
+    frac = _on_target(agent, np.asarray(camera_object_pcd.points))
+    on = frac >= 0.5
     s = _gt["agents"].setdefault(agent.agent_id, {"det_true": 0, "det_false": 0, "first_det_step": None,
-                                                   "first_det_true": None, "first_false_step": None})
+                                                   "first_det_true": None, "first_false_step": None, "crops": 0})
     s["det_true" if on else "det_false"] += 1
+    if DET_DIR and conf is not None and image is not None:
+        _log_detection(agent, frac, conf, xyxy, image, depth, mask)
     if s["first_det_step"] is None:
         s.update(first_det_step=int(agent.l_step), first_det_true=bool(on))
     if not on and s["first_false_step"] is None:
@@ -164,7 +198,7 @@ def keep_detection(agent, camera_object_pcd):
 def _diagnostics(agents):
     out = []
     for a in agents:
-        s = dict(_gt["agents"].get(a.agent_id, {}))
+        s = {k: v for k, v in _gt["agents"].get(a.agent_id, {}).items() if k != "crops"}
         pts = np.asarray(a.object_pcd.points)
         s.update(found_goal=bool(a.found_goal), object_points=int(len(pts)),
                  object_on_target=round(_on_target(a, pts, sample=500), 3) if len(pts) else None)
