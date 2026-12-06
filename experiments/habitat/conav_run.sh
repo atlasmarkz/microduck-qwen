@@ -18,7 +18,7 @@ if ! curl -sf -o /dev/null --max-time 10 http://127.0.0.1:8000/health; then
   for _ in $(seq 1 120); do grep -q "QWEN SERVER READY" /content/qwen-server.log 2>/dev/null && break; sleep 5; done
 fi
 export OPENAI_BASE_URL=http://127.0.0.1:8000/v1 OPENAI_API_KEY=local CONAV_VLM_MODEL=qwen3-vl-4b-instruct
-# conav_hooks.py: CONAV_PLANNER = vlm (Co-NavGPT) | greedy | cost_utility | random; one JSON line per episode.
+# conav_hooks.py: CONAV_PLANNER = vlm (Co-NavGPT) | cover (CoVer-Nav, ours) | greedy | cost_utility | random; one JSON line per episode.
 mkdir -p "$out"
 export PYTHONPATH="$repo/experiments/habitat${PYTHONPATH:+:$PYTHONPATH}" CONAV_EPISODE_LOG="$out/episodes.jsonl"   CONAV_NUM_AGENTS="$agents" CONAV_PLANNER="${CONAV_PLANNER:-vlm}" CONAV_SEED="${CONAV_SEED:-0}"
 # CONAV_DET=1: per-detection records and crops in OUT/detections (CoVer-Nav calibration data; train-derived splits only)

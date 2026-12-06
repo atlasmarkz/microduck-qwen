@@ -106,8 +106,46 @@ def main():
             self.end_headers()
             self.wfile.write(b"ok")
 
+        def reply_json(self, obj):
+            data = json.dumps(obj).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def score(self, body):
+            """POST /v1/score {"messages": [...], "choices": ["Yes", "No"]}: probabilities of the answer's first token
+            over the closed set of choices, from one forward pass (no generation). Each choice must start with a
+            distinct token. Used by CoVer-Nav as a calibrated sensor (yes/no verification, frontier labels)."""
+            messages, images = to_qwen(body["messages"])
+            choices = [str(c) for c in body["choices"]]
+            ids = [processor.tokenizer.encode(c, add_special_tokens=False)[0] for c in choices]
+            if len(set(ids)) != len(ids):
+                self.send_error(400, "choices must start with distinct tokens")
+                return
+            text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            inputs = processor(text=[text], images=images or None, return_tensors="pt")
+            inputs.pop("token_type_ids", None)
+            started = time.perf_counter()
+            with lock, torch.inference_mode():
+                logits = model(**inputs.to(model.device)).logits[0, -1].float()
+            logp = torch.log_softmax(logits, dim=-1)
+            chosen = logp[ids]
+            probs = torch.softmax(chosen, dim=-1).tolist()
+            latency = time.perf_counter() - started
+            with args.log.open("a", encoding="utf-8") as f:
+                f.write(json.dumps({"time": time.time(), "endpoint": "score", "images": len(images),
+                                    "input_tokens": int(inputs["input_ids"].shape[1]), "latency_s": round(latency, 3),
+                                    "choices": choices, "probs": [round(p, 5) for p in probs],
+                                    "mass": round(float(chosen.exp().sum()), 5)}) + "\n")
+            self.reply_json({"choices": choices, "probs": probs, "mass": float(chosen.exp().sum())})
+
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if self.path.rstrip("/").endswith("/score"):
+                self.score(body)
+                return
             messages, images = to_qwen(body["messages"])
             text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
             inputs = processor(text=[text], images=images or None, return_tensors="pt")

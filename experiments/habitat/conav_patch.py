@@ -38,11 +38,25 @@ PATCHES = {
          "                if __import__('conav_hooks').keep_detection(self, camera_object_pcd, "
          "float(detections.confidence[mask_idx]), detections.xyxy[mask_idx], image, depth, mask):\n"
          "                    self.object_pcd += camera_object_pcd\n"),
+        # CoVer-Nav negative evidence: each robot's current point cloud in the shared frame (no-op for other planners)
+        ("        full_scene_pcd.transform(camera_matrix_T)\n",
+         "        full_scene_pcd.transform(camera_matrix_T)\n"
+         "        __import__('conav_hooks').frame_observed(self, full_scene_pcd)\n"),
     ],
     "main.py": [
         ("from utils import chat_utils\n", "from utils import chat_utils\nimport conav_hooks\n"),
         ("        observations = env.reset()\n",
          "        observations = env.reset()\n        conav_hooks.episode_start(env)\n"),
+        # CoVer-Nav (CONAV_PLANNER=cover) replaces the frontier assignment block and sets each robot's goal every step
+        ("            if (agent[0].l_step % args.num_local_steps == args.num_local_steps - 1 or agent[0].l_step == 0)"
+         " and not found_goal:\n",
+         "            if conav_hooks.MODE != 'cover' and (agent[0].l_step % args.num_local_steps == "
+         "args.num_local_steps - 1 or agent[0].l_step == 0) and not found_goal:\n"),
+        ("            goal_map = []\n",
+         "            if conav_hooks.MODE == 'cover':\n"
+         "                goal_points[:] = conav_hooks.cover_step(agent, obstacle_map, explored_map, top_view_map, "
+         "map_process, pose_pred)\n"
+         "            goal_map = []\n"),
         ("goal_frontiers = chat_utils.chat_with_gpt4v(message)",
          "goal_frontiers = conav_hooks.assign(message, chat_utils.chat_with_gpt4v, target_score, target_point_list, "
          "agent, obstacle_map, num_agents)"),

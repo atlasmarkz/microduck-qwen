@@ -2,6 +2,7 @@
 
 - assign(): the frontier assignment each global step. CONAV_PLANNER selects it:
     vlm           Co-NavGPT: the VLM (here the local Qwen3-VL-4B server) assigns frontiers from the candidate maps
+    cover         CoVer-Nav (ours, cover_nav.py): team hypothesis posterior + explore-or-verify allocation
     greedy        each robot goes to its nearest frontier (geodesic, FMM over the obstacle map), no coordination
     cost_utility  Burgard et al. (T-RO 2005): robot-frontier pairs picked greedily by utility - BETA * cost, the
                   utility of frontiers within DISCOUNT_M of an assigned frontier reduced linearly
@@ -134,6 +135,9 @@ def episode_start(env):
     vps = [vp.agent_state.position for g in env.current_episode.goals for vp in (g.view_points or [])]
     vps = np.asarray(vps, dtype=np.float64).reshape(-1, 3)
     _gt.update(tree=cKDTree(vps[:, [0, 2]]) if len(vps) else None, vp_y=vps[:, 1], agents={})
+    if MODE == "cover":
+        import cover_nav
+        _cover["team"] = cover_nav.Team()
 
 
 def _on_target(agent, pts, sample=200):
@@ -192,7 +196,25 @@ def keep_detection(agent, camera_object_pcd, conf=None, xyxy=None, image=None, d
         s.update(first_det_step=int(agent.l_step), first_det_true=bool(on))
     if not on and s["first_false_step"] is None:
         s["first_false_step"] = int(agent.l_step)
+    if MODE == "cover":            # CoVer-Nav owns the goal: detections become hypothesis evidence, never the goal
+        if _cover["team"] is not None and (on or not ORACLE):
+            _cover["team"].detection(agent, np.asarray(camera_object_pcd.points), conf if conf is not None else 0.5,
+                                     xyxy, image)
+        return False
     return on or not ORACLE
+
+
+_cover = {"team": None}
+
+
+def frame_observed(agent, full_scene_pcd):
+    """Each robot's current point cloud (shared frame), for CoVer-Nav's negative evidence; no-op otherwise."""
+    if MODE == "cover" and _cover["team"] is not None:
+        _cover["team"].frame(agent, np.asarray(full_scene_pcd.points)[::5])
+
+
+def cover_step(agents, obstacle_map, explored_map, top_view_map, map_process, pose_pred):
+    return _cover["team"].step(agents, obstacle_map, explored_map, top_view_map, map_process, pose_pred)
 
 
 def _diagnostics(agents):
@@ -222,6 +244,11 @@ def episode_end(env, metrics, count, agents, args):
               "goal": episode.object_category, "planner": MODE, "num_agents": args.num_agents,
               "steps": int(agents[0].l_step), "assign_calls": _state["calls"], "wall_s": round(now - _state["start"], 1),
               "metrics": flat, "oracle_verify": ORACLE, "robots": _diagnostics(agents)}
+    if MODE == "cover" and _cover["team"] is not None:
+        team = _cover["team"]
+        record["cover"] = dict(team.stats, ablate=sorted(__import__("cover_nav").ABLATE), hypotheses=[
+            {"id": h.id, "status": h.status, "p": round(h.p, 3), "n_det": h.n_det, "n_neg": h.n_neg, "n_vlm": h.n_vlm,
+             "on_target": round(_on_target(agents[0], h.pts), 3)} for h in team.hyps])
     _state.update(start=now, calls=0, episodes=_state["episodes"] + 1)
     with open(LOG, "a") as f:
         f.write(json.dumps(record) + "\n")
