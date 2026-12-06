@@ -129,10 +129,13 @@ def run_team_episode(directory, info, instruction, colour, shared, arm, ducks, s
     def duck_loop(index):
         per = duck_info(info, index)
         planner = DuckPlanner(shared, team, index)
-        with StateLog(per["port"], directory / f"duck-{index}-states.jsonl"):
-            results[index] = free_episode(directory / f"duck-{index}", per, instruction, specs, planner,
-                                          meta=dict(meta, duck=index), cancel_file=team.cancel_files[index],
-                                          team=coordinator, duck=index)
+        try:
+            with StateLog(per["port"], directory / f"duck-{index}-states.jsonl"):
+                results[index] = free_episode(directory / f"duck-{index}", per, instruction, specs, planner,
+                                              meta=dict(meta, duck=index), cancel_file=team.cancel_files[index],
+                                              team=coordinator, duck=index)
+        finally:
+            coordinator.duck_ended(index, results[index])  # CoVer-Nav reopens this duck's open sightings
 
     started = time.monotonic()
     for index in range(ducks):

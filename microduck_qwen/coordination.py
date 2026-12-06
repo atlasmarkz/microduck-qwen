@@ -77,9 +77,23 @@ class Coordinator:
             self.claims[duck] = (float(goal[0]), float(goal[1]))
             self.log.append({"duck": duck, "claim": [round(goal[0], 2), round(goal[1], 2)]})
 
-    def sighted(self, duck, colour):
+    def sighted(self, duck, colour, seen=None):
+        """A fully visible ball of the target colour in this duck's view (`seen`: its candidates, with world
+        positions). Base arms only log it."""
         with self.lock:
             self.log.append({"duck": duck, "sighted": colour})
+
+    def suspected(self, duck, xy):
+        """A target-coloured ball seen only partly by this duck (its explore skill will look again itself)."""
+
+    def duck_ended(self, duck, report):
+        """This duck's episode is over (team_run): a declaration, a failed skill, its step limit, or a teammate's
+        declaration. Base arms ignore it."""
+
+    def verify_target(self, duck, position):
+        """A point the team asks this duck to walk to and look at (the explore skill treats it as a suspect), or None.
+        Base arms never ask."""
+        return None
 
     # ---- what the team tells a duck ----------------------------------------------------------------------------
     def peer_points(self, duck):
@@ -494,8 +508,142 @@ class MultiSemExp(Coordinator):
         return min(clusters, key=lambda c: distance(c[0], goal))[2]
 
 
+class CoVerNav(CostUtility):
+    """CoVer-Nav (ours; experiments/PLAN-OURS-MULTI.md), MuJoCo version (experiments/benchmark-v1/multi/
+    FAILURE-ANALYSIS-3x3.md section 4). On top of a shared map:
+
+    1. Team hypothesis board: every target sighting (fully visible: `sighted`; partly visible: `suspected`) is a team
+       hypothesis at the ball's estimated position, owned by the duck that saw it while that duck is still working.
+    2. Cooperative recovery: when the owner's episode ends without a declaration (its approach stopped on a guard, or
+       its step limit), the hypothesis is reopened and handed, as a verification task, to the active teammate nearest
+       to it; that duck's explore skill walks there and looks (the single-agent suspect check), so the sighting is not
+       lost with the duck that made it.
+    3. Calibrated verification of partial sightings only: before a partly seen ball is handed to a teammate, the
+       Qwen yes/no first-token log-odds on the view that produced it must not be confidently No (no calls on clear
+       sightings).
+    4. Explore allocation: Cost-Utility's information-minus-travel score with goal discounting, plus a spacing term
+       that keeps a duck's next frontier away from its teammates' current positions (fewer duck-duck contacts).
+    """
+
+    name = "cover_nav"
+    asks_verification = True
+    SAME_M = 0.5            # sightings closer than this are one hypothesis
+    SPACING_M = 1.2         # a frontier this close to a teammate is penalised ...
+    SPACING_WEIGHT = 1.0    # ... by up to this many metres of frontier
+    REJECT_LOGODDS = -4.0   # partial sighting dropped when log P(Yes) - log P(No) is below this (P(Yes) < 0.018)
+
+    def __init__(self, ducks, seed=0, **kwargs):
+        super().__init__(ducks, seed, **kwargs)
+        self.board = []          # hypotheses: {id, xy, kind, owner, status, by, assigned_to, logodds}
+        self.active = set(range(ducks))
+        self.frames = {}
+        self.stats = {"hypotheses": 0, "reopened": 0, "assigned": 0, "rejected": 0}
+
+    def observe(self, duck, frame, colour):
+        with self.lock:
+            self.frames[duck] = frame
+
+    def _hypothesis(self, duck, xy, kind):
+        for h in self.board:
+            if distance(h["xy"], xy) < self.SAME_M:
+                h["by"].add(duck)
+                if kind == "seen":
+                    h["kind"] = "seen"
+                if h["status"] == "open":            # seen again by an active duck: it is that duck's again
+                    h.update(status="owned", owner=duck)
+                return h
+        h = {"id": len(self.board), "xy": (float(xy[0]), float(xy[1])), "kind": kind, "owner": duck, "status": "owned",
+             "by": {duck}, "assigned_to": None, "logodds": None, "frame": self.frames.get(duck)}
+        self.board.append(h)
+        self.stats["hypotheses"] += 1
+        self.log.append({"duck": duck, "hypothesis": h["id"], "kind": kind, "xy": [round(xy[0], 2), round(xy[1], 2)]})
+        return h
+
+    def sighted(self, duck, colour, seen=None):
+        super().sighted(duck, colour, seen)
+        with self.lock:
+            for c in seen or []:
+                self._hypothesis(duck, c["world_position"][:2], "seen")
+                self.messages += 1
+
+    def suspected(self, duck, xy):
+        with self.lock:
+            self._hypothesis(duck, xy, "partial")
+            self.messages += 1
+
+    def duck_ended(self, duck, report):
+        with self.lock:
+            self.active.discard(duck)
+            for h in self.board:
+                if h["status"] in ("owned", "assigned") and duck in (h["owner"], h["assigned_to"]):
+                    h.update(status="open", owner=None, assigned_to=None)
+                    self.stats["reopened"] += 1
+                    self.log.append({"duck": duck, "reopened": h["id"], "error": str((report or {}).get("error"))[:80]})
+
+    def _plausible(self, h):
+        """Partial sightings handed to a teammate must not be confidently No for the VLM (one call per hypothesis)."""
+        if h["kind"] == "seen" or h["frame"] is None or self.vlm is None:
+            return True
+        if h["logodds"] is None:
+            from PIL import Image
+            with self.lock:
+                path = self.workdir / f"cover-hyp-{h['id']:03d}.png"
+            Image.fromarray(h["frame"].rgb).save(path)
+            h["logodds"] = self.vlm_logodds([path], f"Is there a {getattr(self, 'colour', 'target')} ball in this "
+                                                    f"image? Answer Yes or No.")
+        return h["logodds"] >= self.REJECT_LOGODDS
+
+    def verify_target(self, duck, position):
+        with self.lock:
+            open_ = [h for h in self.board if h["status"] == "open"]
+            if not open_ or duck not in self.active:
+                return None
+            others = {d: p for d, p in self.positions.items() if d in self.active and d != duck}
+        for h in sorted(open_, key=lambda h: distance(h["xy"], position)):
+            # the nearest active duck takes it (a teammate that is nearer gets it on its own next call)
+            if any(distance(p, h["xy"]) < distance(position, h["xy"]) for p in others.values()):
+                continue
+            if not self._plausible(h):
+                with self.lock:
+                    h["status"] = "rejected"
+                    self.stats["rejected"] += 1
+                    self.log.append({"duck": duck, "rejected": h["id"], "logodds": round(h["logodds"], 2)})
+                continue
+            with self.lock:
+                if h["status"] != "open":
+                    continue
+                h.update(status="assigned", assigned_to=duck)
+                self.stats["assigned"] += 1
+                self.messages += 1
+                self.log.append({"duck": duck, "verify": h["id"], "xy": [round(h["xy"][0], 2), round(h["xy"][1], 2)]})
+            return h["xy"]
+        return None
+
+    def frontier_targets(self, duck, position, mapper, avoid, inflate_m):
+        field = geodesic_field(mapper, position, inflate_m)
+        best = None
+        with self.lock:
+            others = [g for d, g in self.claims.items() if d != duck]
+            mates = [p for d, p in self.positions.items() if d != duck and d in self.active]
+        for centroid, size, cells in reachable_clusters(mapper, field, avoid):
+            cost = min(field[c] for c in cells)
+            discount = max((max(0.0, 1.0 - distance(centroid, g) / self.DISCOUNT_RADIUS_M) for g in others), default=0.0)
+            crowd = max((max(0.0, 1.0 - distance(centroid, p) / self.SPACING_M) for p in mates), default=0.0)
+            score = size * (1.0 - discount) - self.BETA * cost - self.SPACING_WEIGHT * crowd
+            if best is None or score > best[0]:
+                best = (score, cells)
+        return best[1] if best else {}
+
+    def summary(self):
+        out = super().summary()
+        with self.lock:
+            out["cover"] = dict(self.stats, board=[{k: (sorted(v) if isinstance(v, set) else v)
+                                                    for k, v in h.items() if k != "frame"} for h in self.board])
+        return out
+
+
 ARMS = {arm.name: arm for arm in (Independent, Greedy, CostUtility, RandomSample, DM3Nav, CoNavGPT, MCoCoNav, VLFM,
-                                  MultiSemExp)}
+                                  MultiSemExp, CoVerNav)}
 
 
 def parse_json_object(raw):

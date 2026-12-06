@@ -136,13 +136,15 @@ class Explorer:
                 x, y = c["world_position"][:2]
                 if not any(math.hypot(x - sx, y - sy) < SAME_BALL_M for sx, sy in self.suspects + self.checked):
                     self.suspects.append((float(x), float(y)))
+                    if self.team is not None:
+                        self.team.suspected(self.duck, (float(x), float(y)))
         seen = visible_targets(frame, color) if color else []
         if self.team is not None:
             target = color or getattr(self.team, "colour", None)
             if target:
                 self.team.observe(self.duck, frame, target)
             if seen:
-                self.team.sighted(self.duck, color)
+                self.team.sighted(self.duck, color, seen)
         return seen
 
     def scan(self, color=None):
@@ -218,7 +220,12 @@ class Explorer:
         return []
 
     def check_suspect(self, color):
-        """Walk toward the nearest partly-seen ball of the target colour and look again. [] if none is left."""
+        """Walk toward the nearest partly-seen ball of the target colour and look again. [] if none is left.
+        In a team, a point the team asks this duck to verify (a teammate's lost sighting) is checked the same way."""
+        if not self.suspects and getattr(self.team, "asks_verification", False):  # other arms: unchanged, no extra call
+            asked = self.team.verify_target(self.duck, self.executor.healthy()["trunk"][:2])
+            if asked is not None:
+                self.suspects.append((float(asked[0]), float(asked[1])))
         if not self.suspects:
             return []
         position = self.executor.healthy()["trunk"][:2]
