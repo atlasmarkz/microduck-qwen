@@ -10,7 +10,7 @@
 set -u
 out=$1; agents=$2; task=$3; shift 3
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-for split in val val_mini train; do
+for split in val val_mini train dev; do
   sed "s/^  SPLIT: val$/  SPLIT: $split/" /content/Co-NavGPT2/configs/multi_objectnav_hm3d.yaml     > /content/Co-NavGPT2/configs/multi_objectnav_hm3d_$split.yaml
 done
 if ! curl -sf -o /dev/null --max-time 10 http://127.0.0.1:8000/health; then

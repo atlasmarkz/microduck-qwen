@@ -5,7 +5,8 @@
     greedy        each robot goes to its nearest frontier (geodesic, FMM over the obstacle map), no coordination
     cost_utility  Burgard et al. (T-RO 2005): robot-frontier pairs picked greedily by utility - BETA * cost, the
                   utility of frontiers within DISCOUNT_M of an assigned frontier reduced linearly
-    random        a uniformly random frontier per robot (Co-NavGPT's random-sampling baseline)
+    random        Co-NavGPT's "Random Sample on Map": a uniformly random map cell per robot (changed 2026-12-06 from a
+                  random frontier, to match the official baseline before the pipeline check)
   Constants are those of the MuJoCo implementation (microduck_qwen/coordination.py), fixed a priori.
 - task_text(): the user text of the VLM request ("<n> robots need to find a <goal>"), n from the run, not fixed at two.
 - episode_end(): one JSON line per episode (CONAV_EPISODE_LOG) with habitat's metrics, so per-episode values survive
@@ -65,7 +66,14 @@ def assign(message, chat, frontier_sizes, points, agents, obstacle_map, num_agen
         return chat(message)
     n = len(points)
     if MODE == "random":
-        return {f"robot_{i}": f"frontier_{int(RNG.integers(n))}" for i in range(num_agents)}
+        # Co-NavGPT's "Random Sample on Map": "randomly samples long-term goals from the map" (SemExp's random-samples
+        # baseline), i.e. a uniform cell of the whole map, as Co-NavGPT2's own fallback in main.py. The point is
+        # appended to the frontier list (a plain list main.py indexes) and returned by index.
+        choice = {}
+        for i in range(num_agents):
+            points.append([int(v) for v in RNG.random(2) * (np.asarray(obstacle_map).shape[0] - 1)])
+            choice[f"robot_{i}"] = f"frontier_{len(points) - 1}"
+        return choice
     starts = [agents[i].current_grid_pose for i in range(num_agents)]
     costs = np.array([[_frontier_cost(_geodesic(obstacle_map, s), p, s) for p in points] for s in starts])
     if MODE == "greedy":
@@ -108,6 +116,62 @@ def top_view_update(z_buffer, top_view_map, points, colors, ii, jj):
     top_view_map[r, c] = (colors[p] * 255).astype(np.uint8)
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Detection diagnostics and the oracle-verification ceiling (CoVer-Nav gate, PLAN-OURS-MULTI.md step 3).
+# A detection is "on target" when most of its points lie within ON_TARGET_M (horizontal) of a ground-truth viewpoint
+# of the episode's goal objects (viewpoints: navigable points within 1 m of a goal instance with it visible) and on the
+# same floor. This is a diagnostic label for the analysis, never an input to any evaluated method. With
+# CONAV_ORACLE_VERIFY=1 detections that are not on target are dropped: the ceiling of perfect verification.
+ORACLE = os.environ.get("CONAV_ORACLE_VERIFY", "0") == "1"
+ON_TARGET_M = 1.5
+_gt = {"tree": None, "vp_y": None, "agents": {}}
+_RX = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]])
+
+
+def episode_start(env):
+    from scipy.spatial import cKDTree
+
+    vps = [vp.agent_state.position for g in env.current_episode.goals for vp in (g.view_points or [])]
+    vps = np.asarray(vps, dtype=np.float64).reshape(-1, 3)
+    _gt.update(tree=cKDTree(vps[:, [0, 2]]) if len(vps) else None, vp_y=vps[:, 1], agents={})
+
+
+def _on_target(agent, pts, sample=200):
+    """Fraction of `pts` (Open3D frame of `agent`, as Co-NavGPT2's object_pcd) on a goal instance (see above)."""
+    if _gt["tree"] is None or len(pts) == 0:
+        return 0.0
+    if len(pts) > sample:
+        pts = pts[np.linspace(0, len(pts) - 1, sample).astype(int)]
+    world = pts @ (agent.init_sim_rotation @ _RX.T).T + agent.init_agent_position   # as VLM_Agent.act()
+    dist, idx = _gt["tree"].query(world[:, [0, 2]])
+    dy = world[:, 1] - _gt["vp_y"][idx]
+    return float(np.mean((dist <= ON_TARGET_M) & (dy > -0.5) & (dy < 2.5)))
+
+
+def keep_detection(agent, camera_object_pcd):
+    """Called for every target-class detection before Co-NavGPT2 adds it to agent.object_pcd; returns whether to add."""
+    on = _on_target(agent, np.asarray(camera_object_pcd.points)) >= 0.5
+    s = _gt["agents"].setdefault(agent.agent_id, {"det_true": 0, "det_false": 0, "first_det_step": None,
+                                                   "first_det_true": None, "first_false_step": None})
+    s["det_true" if on else "det_false"] += 1
+    if s["first_det_step"] is None:
+        s.update(first_det_step=int(agent.l_step), first_det_true=bool(on))
+    if not on and s["first_false_step"] is None:
+        s["first_false_step"] = int(agent.l_step)
+    return on or not ORACLE
+
+
+def _diagnostics(agents):
+    out = []
+    for a in agents:
+        s = dict(_gt["agents"].get(a.agent_id, {}))
+        pts = np.asarray(a.object_pcd.points)
+        s.update(found_goal=bool(a.found_goal), object_points=int(len(pts)),
+                 object_on_target=round(_on_target(a, pts, sample=500), 3) if len(pts) else None)
+        out.append(s)
+    return out
+
+
 def episode_end(env, metrics, count, agents, args):
     if not LOG:
         raise SystemExit("CONAV_EPISODE_LOG is not set")
@@ -123,7 +187,7 @@ def episode_end(env, metrics, count, agents, args):
     record = {"count": count, "episode_id": str(episode.episode_id), "scene": os.path.basename(episode.scene_id),
               "goal": episode.object_category, "planner": MODE, "num_agents": args.num_agents,
               "steps": int(agents[0].l_step), "assign_calls": _state["calls"], "wall_s": round(now - _state["start"], 1),
-              "metrics": flat}
+              "metrics": flat, "oracle_verify": ORACLE, "robots": _diagnostics(agents)}
     _state.update(start=now, calls=0, episodes=_state["episodes"] + 1)
     with open(LOG, "a") as f:
         f.write(json.dumps(record) + "\n")

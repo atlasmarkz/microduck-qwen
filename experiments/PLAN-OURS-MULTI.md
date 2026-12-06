@@ -25,6 +25,25 @@ VLM cross-check). In the multi-robot setting, DM3-Nav averages a second detectio
 decides, as part of team allocation, which robot should verify which hypothesis from which viewpoint, against the value
 of exploring instead.** That is the claimed novelty; a full related-work pass is step 0 below.
 
+Step 0 result (2026-12-06; DM3-Nav, HM3D-M3, GoalVLM, AECNav, FaT read in full):
+
+| Component | Closest prior work | Status |
+| :--- | :--- | :--- |
+| (a) team-shared hypothesis posterior, rejection shared by the team | AECNav: per-cluster log-odds with negative evidence, single robot. FaT: rejected hypotheses quarantined, single robot. DM3-Nav: cell-level log-odds map merged across robots. HM3D-M3: a declared goal is removed for every robot (no rejection sharing). | not done |
+| (b) VLM yes/no answers read as token log-probabilities, calibrated | RTNav uses first-token log-probs for single-robot candidate checks; none of the five calibrates them | not done in multi-robot |
+| (c) explore-or-verify team allocation with verification viewpoints | HiGA (in HM3D-M3) re-solves a Hungarian goal assignment on events, without verification tasks. AECNav: information gain per travel cost, single-robot frontier choice. | not done |
+| (d) stop at a viewpoint when the posterior passes a calibrated threshold | AECNav, FaT, DM3-Nav, LaViRA-M3 use hand-set thresholds | partly done |
+
+The claim is the combination, with (a) and (c) as the clearest gaps. Supporting evidence from HM3D-M3: 41.8% of
+LaViRA-M3's misses were declared more than 1 m from a valid viewpoint.
+
+Bars a reviewer will hold us to (HM3D v0.2 val, success at 0.2 m, predicted semantics):
+- Multi-robot (2 robots): DM3-Nav 74.6 / 38.2 is the strongest published, with MCoCoNav 71.6 / 38.7 and
+  Co-NavGPT 66.1 / 33.1 (DM3-Nav's table). DM3-Nav is cited with its detector difference noted; its code is public
+  (Multi-Agent-Robotics-and-Autonomy-Lab/DM3_Nav) if compute allows a re-run.
+- Single robot: AECNav 84.7 / 45.3 and FaT 79.1 / 40.1 use newer detectors and are higher than any 2-robot result.
+  CoVer-Nav at K=1 will be reported, and the perception-matched comparison argued.
+
 ## 2. The method (**CoVer-Nav**: Cooperative Verification for Multi-Robot Object Navigation; name agreed 2026-12-06)
 
 One decision-theoretic team loop on the shared map; the VLM is a calibrated sensor, not a free-text dispatcher.
