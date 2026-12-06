@@ -101,7 +101,7 @@ high-RAM T4 (P=5, 2.17 CU/h), so ~40 CU, not the ~28 first estimated; balance 11
 
 | Platform | Capacity | Runs |
 | :--- | :--- | :--- |
-| Local (Windows / WSL2, RTX 3060) | free | all MuJoCo (single-robot held-out, multi-robot 3×3 incl. CoVer-Nav); offline calibration fits |
+| Local (Windows / WSL2, RTX 3060) | free | multi-robot MuJoCo 3×3 incl. CoVer-Nav; offline calibration fits. Single-robot held-out: run 1 only (user, 2026-12-06: single-robot results are not in the paper; runs 2-3 cancelled) |
 | Colab, high-RAM T4 | 112 CU | step 1; step 3 (gate) + CoVer-Nav smoke test; step 6 (CoVer-Nav full val). ~40 CU left after that |
 | Kaggle, T4 ×2, 4 vCPU, ≤12 h per session | ~30 h/week (+15 with Colab Pro linked, to confirm) | step 2 (Random), Greedy / Cost-Utility re-checks, step 7 (MCoCoNav: matched subset first, extended to full val over the following weeks), K=1/3 |
 | Modal, T4 only | $30/month (~$1.2/h for T4 + 8 cores + 32 GB) | step 5 (CoVer-Nav dev iterations on train) and ablations A1-A4 on a fixed 200-episode matched val subset; only if EGL renders there |
@@ -129,7 +129,7 @@ re-hosted. Kaggle runs are scene shards that finish within one session (~4 vCPU 
 
 Because every run logs per-episode results, subsets are compared with CoVer-Nav and Co-NavGPT on exactly the same
 episodes at no extra cost. Zero-cost capacity besides: local WSL (12 threads, RTX 3060 8 GB, about 2 parallel
-processes) once the single-robot MuJoCo runs end, if habitat-sim renders there (to be tested).
+processes) once the single-robot MuJoCo run 1 ends, if habitat-sim renders there (to be tested).
 
 MuJoCo multi-robot (local, 0 CU) stays the legged-robot complement: CoVer-Nav is added to Table 2.
 
