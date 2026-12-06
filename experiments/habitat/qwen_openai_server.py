@@ -97,6 +97,15 @@ def main():
         def log_message(self, *_):
             pass
 
+        def do_GET(self):  # health check for the launch scripts (a probe must never start a second server)
+            if self.path != "/health":
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             messages, images = to_qwen(body["messages"])

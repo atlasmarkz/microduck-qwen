@@ -13,7 +13,7 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 for split in val val_mini train; do
   sed "s/^  SPLIT: val$/  SPLIT: $split/" /content/Co-NavGPT2/configs/multi_objectnav_hm3d.yaml     > /content/Co-NavGPT2/configs/multi_objectnav_hm3d_$split.yaml
 done
-if ! curl -s -o /dev/null -X POST http://127.0.0.1:8000/v1/chat/completions -d '{}' ; then
+if ! curl -sf -o /dev/null --max-time 10 http://127.0.0.1:8000/health; then
   (cd "$repo" && nohup python3 -u experiments/habitat/qwen_openai_server.py --port 8000 > /content/qwen-server.log 2>&1 &)
   for _ in $(seq 1 120); do grep -q "QWEN SERVER READY" /content/qwen-server.log 2>/dev/null && break; sleep 5; done
 fi

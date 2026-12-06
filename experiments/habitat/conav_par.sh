@@ -27,7 +27,7 @@ PY
 )
 echo "$groups" > "$out/groups.txt"
 # start the shared Qwen server once, before the processes (conav_run.sh would otherwise race to start it)
-if [ "${CONAV_PLANNER:-vlm}" = vlm ] && ! curl -s -o /dev/null -X POST http://127.0.0.1:8000/v1/chat/completions -d '{}'; then
+if [ "${CONAV_PLANNER:-vlm}" = vlm ] && ! curl -sf -o /dev/null --max-time 10 http://127.0.0.1:8000/health; then
   (cd "$repo" && nohup python3 -u experiments/habitat/qwen_openai_server.py --port 8000 > /content/qwen-server.log 2>&1 &)
   for _ in $(seq 1 120); do grep -q "QWEN SERVER READY" /content/qwen-server.log 2>/dev/null && break; sleep 5; done
 fi
