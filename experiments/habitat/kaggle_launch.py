@@ -57,7 +57,8 @@ def job_source(job):
     marker = "JOB = {}  # written by kaggle_launch.py"
     bmarker = 'BUNDLE = ""  # written by kaggle_launch.py'
     assert marker in source and bmarker in source
-    bundle = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar.gz", job["commit"], *BUNDLE_PATHS],
+    # core.autocrlf=false: the files exactly as committed (LF), whatever the local checkout uses (CRLF on Windows)
+    bundle = subprocess.run(["git", "-C", str(ROOT), "-c", "core.autocrlf=false", "archive", "--format=tar.gz", job["commit"], *BUNDLE_PATHS],
                             capture_output=True, check=True).stdout
     source = source.replace(bmarker, f'BUNDLE = "{base64.b64encode(bundle).decode()}"', 1)
     return source.replace(marker, "JOB = " + json.dumps(job), 1)
