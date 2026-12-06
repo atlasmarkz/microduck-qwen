@@ -130,7 +130,15 @@ _RX = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]])
 
 
 def episode_start(env):
+    global RNG
     from scipy.spatial import cKDTree
+    import zlib
+
+    # Random: reseeded per episode from (CONAV_SEED, scene, episode id), so outcomes do not depend on how the split's
+    # scenes are grouped into processes or shards (Colab groups, Kaggle shards)
+    ep = env.current_episode
+    RNG = np.random.default_rng([int(os.environ.get("CONAV_SEED", "0")),
+                                 zlib.crc32(f"{os.path.basename(ep.scene_id)}/{ep.episode_id}".encode())])
 
     vps = [vp.agent_state.position for g in env.current_episode.goals for vp in (g.view_points or [])]
     vps = np.asarray(vps, dtype=np.float64).reshape(-1, 3)
