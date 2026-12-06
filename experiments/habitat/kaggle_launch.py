@@ -78,6 +78,11 @@ def make_job(a, platform, out_root):
 
 
 def push(a):
+    # a version pushed while another is queued or running takes a second batch GPU session (the account has 2), and
+    # stale versions then block every new push: one live version per worker
+    status = kaggle("kernels", "status", f"{username()}/conav-{a.worker}", check=False)
+    if not a.force and re.search(r"QUEUED|RUNNING", status):
+        raise SystemExit(f"worker {a.worker} is busy ({status.strip()[-60:]}): wait, cancel it on kaggle.com, or --force")
     job = make_job(a, "kaggle", "/kaggle/working")
     source = job_source(job)
     slug = f"conav-{a.worker}"
@@ -106,6 +111,7 @@ def main():
     p.add_argument("--max-episodes", type=int)
     p.add_argument("--env", nargs="*", default=[], help="extra KEY=VALUE for the run (e.g. CONAV_SEED=0)")
     p.add_argument("--deadline-h", type=float, default=11.3)
+    p.add_argument("--force", action="store_true", help="push even if the worker has a queued or running version")
     a = p.parse_args()
     kernel = f"{username()}/conav-{a.worker}"
     if a.action == "push":
