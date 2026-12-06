@@ -94,23 +94,42 @@ Official HM3D v0.2 2-robot numbers (Co-NavGPT v3 Table I; MCoCoNav Table 1 has i
 - **Detector.** The detector stays the Co-NavGPT2 one for every method (MCoCoNav's paper used YOLOv10m + RedNet; noted).
 - If a baseline falls outside the tolerance, we stop and find the cause before running more methods.
 
-## 4. Order of work, compute and time (no extra CU; balance 129.9, ~100 after the Co-NavGPT run)
+## 4. Order of work, compute and time (no extra CU)
 
-| Step | CU | Time | Gate |
-| :--- | :---: | :---: | :--- |
-| 0. Full related-work pass (DM3-Nav, HM3D-M3, GoalVLM, FaT, AECNav) to confirm the novelty | 0 | 0.5 day | if taken, revise before building |
-| 1. Co-NavGPT (Qwen) full val finishes (running) | ~28 | tonight | its band check (section 3) |
-| 2. Random full val: pipeline check | ~12 | ~5 h | within ±0.03 of 0.636 |
-| 3. Train split: failure breakdown of Co-NavGPT (Qwen) + oracle-verification ceiling (~150 episodes) | ~6 | ~4 h | **go/no-go**: ceiling gain ≥ 5 SR points |
-| 4. Build CoVer-Nav in `conav_hooks.py` (local, starts after step 0) | 0 | ~1-2 days | - |
-| 5. Develop and calibrate on train (3-4 iterations) | ~12 | ~1-2 days | freeze and register before val |
-| 6. CoVer-Nav full val | ~40 | ~18 h | - |
-| 7. MCoCoNav (Qwen): cost on 5 val_mini episodes, then full val if it fits, else a fixed subset | ~1 + rest | - | MCoCoNav reports ~883 s per episode, about 4x Co-NavGPT |
+Platforms (split agreed 2026-12-06). Colab CU are measured: the Co-NavGPT (Qwen) K=2 full val takes ~18.3 h on the
+high-RAM T4 (P=5, 2.17 CU/h), so ~40 CU, not the ~28 first estimated; balance 112.4 CU on 2026-12-06 at 495/1000.
 
-Total ≈ 98 CU before MCoCoNav's main run. Because every run logs per-episode results, a MCoCoNav subset (for example
-10 episodes per scene, 360) is compared with CoVer-Nav and Co-NavGPT on exactly the same episodes at no extra cost.
-Zero-CU capacity: local WSL (12 threads, RTX 3060 8 GB, about 2 parallel processes) once the single-robot MuJoCo runs
-end in about 3 days, if habitat-sim renders there (to be tested). Ablations run there or in MuJoCo.
+| Platform | Capacity | Runs |
+| :--- | :--- | :--- |
+| Local (Windows / WSL2, RTX 3060) | free | all MuJoCo (single-robot held-out, multi-robot 3×3 incl. CoVer-Nav); offline calibration fits |
+| Colab, high-RAM T4 | 112 CU | step 1; step 3 (gate) + CoVer-Nav smoke test; step 6 (CoVer-Nav full val). ~40 CU left after that |
+| Kaggle, T4 ×2, 4 vCPU, ≤12 h per session | ~30 h/week (+15 with Colab Pro linked, to confirm) | step 2 (Random), Greedy / Cost-Utility re-checks, step 7 (MCoCoNav: matched subset first, extended to full val over the following weeks), K=1/3 |
+| Modal, T4 only | $30/month (~$1.2/h for T4 + 8 cores + 32 GB) | step 5 (CoVer-Nav dev iterations on train) and ablations A1-A4 on a fixed 200-episode matched val subset; only if EGL renders there |
+| Azure | reserve | unused unless a deadline needs it |
+
+Rules for the cloud platforms: the main comparison (Co-NavGPT vs CoVer-Nav full val) stays on Colab; Kaggle and Modal
+use the same pinned stack (habitat-sim / habitat-lab 0.2.2, Co-NavGPT2 commit, Qwen revision, `conav_patch.py`), a T4
+GPU and Colab's agent package versions, and each platform is admitted only after (a) an EGL / habitat-sim probe and
+(b) re-running episodes already done on Colab with identical outcomes; every record carries its platform. HM3D is
+downloaded per session with the user's token (a platform secret the user sets) or kept in a private Modal volume; never
+re-hosted. Kaggle runs are scene shards that finish within one session (~4 vCPU gives about half the Colab throughput,
+2-3 processes); MCoCoNav's full val is ~140 Kaggle hours, so its matched subset comes first.
+
+| Step | Where | Cost | Time | Gate |
+| :--- | :--- | :---: | :---: | :--- |
+| 0. Full related-work pass (DM3-Nav, HM3D-M3, GoalVLM, FaT, AECNav) to confirm the novelty | local | 0 | done | if taken, revise before building |
+| 1. Co-NavGPT (Qwen) full val finishes (running) | Colab | ~40 CU | ~23:00 GMT 12-06 | its band check (section 3) |
+| 2. Random full val: pipeline check | Kaggle | ~24 h quota | 1-2 sessions | within ±0.03 of 0.636 |
+| 3. Train-derived dev split (120 episodes): failure breakdown of Co-NavGPT (Qwen) + oracle-verification ceiling | Colab | ~10 CU | ~5 h | **go/no-go**: ceiling gain ≥ 5 SR points |
+| 4. Build CoVer-Nav in `conav_hooks.py` | local | 0 | done (bf87307) | - |
+| 5. Develop and calibrate on train (3-4 iterations) | Modal (else Colab) | ~$11 | ~1-2 days | freeze and register before val |
+| 6. CoVer-Nav full val | Colab | ~40 CU | ~18 h | - |
+| 7. MCoCoNav (Qwen): cost on 5 val_mini episodes, matched subset (10 per scene, 360), then full val | Kaggle | quota | weeks | MCoCoNav reports ~883 s per episode, about 4x Co-NavGPT |
+| A1-A4. Ablations on a fixed 200-episode matched val subset | Modal (else Kaggle) | ~$18 | ~1 day | - |
+
+Because every run logs per-episode results, subsets are compared with CoVer-Nav and Co-NavGPT on exactly the same
+episodes at no extra cost. Zero-cost capacity besides: local WSL (12 threads, RTX 3060 8 GB, about 2 parallel
+processes) once the single-robot MuJoCo runs end, if habitat-sim renders there (to be tested).
 
 MuJoCo multi-robot (local, 0 CU) stays the legged-robot complement: CoVer-Nav is added to Table 2.
 

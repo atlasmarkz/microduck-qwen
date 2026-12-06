@@ -243,7 +243,8 @@ def episode_end(env, metrics, count, agents, args):
     record = {"count": count, "episode_id": str(episode.episode_id), "scene": os.path.basename(episode.scene_id),
               "goal": episode.object_category, "planner": MODE, "num_agents": args.num_agents,
               "steps": int(agents[0].l_step), "assign_calls": _state["calls"], "wall_s": round(now - _state["start"], 1),
-              "metrics": flat, "oracle_verify": ORACLE, "robots": _diagnostics(agents)}
+              "metrics": flat, "oracle_verify": ORACLE, "robots": _diagnostics(agents),
+              "platform": os.environ.get("CONAV_PLATFORM", "colab")}
     if MODE == "cover" and _cover["team"] is not None:
         team = _cover["team"]
         record["cover"] = dict(team.stats, ablate=sorted(__import__("cover_nav").ABLATE), hypotheses=[

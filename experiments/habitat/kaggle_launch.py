@@ -1,0 +1,102 @@
+"""Push a Habitat job to a Kaggle worker kernel, check it, fetch its outputs (local machine).
+
+Needs the kaggle CLI (`pip install kaggle`) and the user's own Kaggle API token, set up by the user; this script never
+reads or prints the token. A worker is one private script kernel, <user>/conav-<worker> (GPU, internet on); each push
+is a new version of it, so secrets the user attached to the worker once (MATTERPORT_TOKEN_ID / MATTERPORT_TOKEN_SECRET,
+needed by --mode run) stay attached.
+
+    python experiments/habitat/kaggle_launch.py push --worker w1 --name probe1 --mode probe
+    python experiments/habitat/kaggle_launch.py push --worker w1 --name xcheck1 --mode run --split val \
+        --planner vlm --agents 2 --P 2 --scenes SCENE_A,SCENE_B --max-episodes 3
+    python experiments/habitat/kaggle_launch.py status --worker w1
+    python experiments/habitat/kaggle_launch.py fetch --worker w1          # -> runs/kaggle/<worker>-<time>/
+"""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def kaggle(*args, check=True):
+    exe = shutil.which("kaggle") or str(Path(sys.executable).parent / "kaggle")
+    r = subprocess.run([exe, *args], capture_output=True, text=True)
+    out = (r.stdout + r.stderr).strip()
+    if check and r.returncode:
+        raise SystemExit(f"kaggle {' '.join(args[:2])} failed: {out[-1500:]}")
+    return out
+
+
+def username():
+    m = re.search(r"username:\s*(\S+)", kaggle("config", "view"))
+    if not m or m.group(1) in ("None", ""):
+        raise SystemExit("no Kaggle username configured: the user sets up the Kaggle API token first")
+    return m.group(1)
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def push(a):
+    commit = git("rev-parse", "HEAD")
+    if not git("branch", "-r", "--contains", commit):
+        raise SystemExit(f"commit {commit[:7]} is not on GitHub yet: push it first (the kernel clones it)")
+    job = {"name": a.name, "commit": commit, "mode": a.mode, "deadline_h": a.deadline_h}
+    if a.mode == "run":
+        job["run"] = {"split": a.split, "agents": a.agents, "P": a.P, "planner": a.planner,
+                      "scenes": [s for s in (a.scenes or "").split(",") if s], "max_episodes": a.max_episodes,
+                      "env": dict(kv.split("=", 1) for kv in a.env)}
+    source = (ROOT / "experiments/habitat/kaggle_job.py").read_text(encoding="utf-8")
+    marker = "JOB = {}  # written by kaggle_launch.py"
+    assert marker in source
+    slug = f"conav-{a.worker}"
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "job.py").write_text(source.replace(marker, "JOB = " + json.dumps(job), 1), encoding="utf-8")
+        (Path(d) / "kernel-metadata.json").write_text(json.dumps({
+            "id": f"{username()}/{slug}", "title": slug, "code_file": "job.py", "language": "python",
+            "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_tpu": False,
+            "enable_internet": True, "machine_shape": "NvidiaTeslaT4", "dataset_sources": [],
+            "competition_sources": [], "kernel_sources": [], "model_sources": []}, indent=1))
+        print(kaggle("kernels", "push", "-p", d))
+    print("PUSHED", slug, json.dumps(job))
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("action", choices=["push", "status", "fetch"])
+    p.add_argument("--worker", default="w1")
+    p.add_argument("--name")
+    p.add_argument("--mode", choices=["probe", "run"], default="probe")
+    p.add_argument("--split", default="val")
+    p.add_argument("--planner", default="vlm")
+    p.add_argument("--agents", type=int, default=2)
+    p.add_argument("--P", type=int, default=2)
+    p.add_argument("--scenes")
+    p.add_argument("--max-episodes", type=int)
+    p.add_argument("--env", nargs="*", default=[], help="extra KEY=VALUE for the run (e.g. CONAV_SEED=0)")
+    p.add_argument("--deadline-h", type=float, default=11.3)
+    a = p.parse_args()
+    kernel = f"{username()}/conav-{a.worker}"
+    if a.action == "push":
+        if not a.name:
+            raise SystemExit("--name is required for push")
+        push(a)
+    elif a.action == "status":
+        print(kaggle("kernels", "status", kernel))
+    else:
+        to = ROOT / "runs/kaggle" / f"{a.worker}-{time.strftime('%Y%m%d-%H%M%S')}"
+        to.mkdir(parents=True, exist_ok=True)
+        print(kaggle("kernels", "output", kernel, "-p", str(to)))
+        print("FETCHED", to)
+
+
+if __name__ == "__main__":
+    main()
