@@ -212,8 +212,8 @@ def probe():
     log("CHAT", summary["chat"])
 
 
-def run():
-    r = JOB["run"]
+def start_download():
+    """HM3D v0.2 val, started before the environment setup so the two overlap (run mode)."""
     if len(TOKEN) == 2:   # Modal secret
         child = dict(os.environ, HABITAT_DATA="/content/data", **TOKEN)
     else:
@@ -227,10 +227,16 @@ def run():
             raise SystemExit(f"SECRETS MISSING ({type(e).__name__}): attach MATTERPORT_TOKEN_ID and "
                              "MATTERPORT_TOKEN_SECRET to this notebook (Add-ons > Secrets)")
     TOKEN.clear()
-    t0 = time.time()
+    sh("python3 -m pip install -q requests", f"{WORK}/pip-requests.log")   # before the agent-side installs
     dl = subprocess.Popen(["python3", "-u", "experiments/habitat/hm3d_download.py"], cwd=REPO, env=child,
                           stdout=open(f"{WORK}/hm3d-download.log", "w"), stderr=subprocess.STDOUT)
     del child
+    return dl
+
+
+def run(dl):
+    r = JOB["run"]
+    t0 = time.time()
     if r["planner"] in ("vlm", "cover"):
         qwen_server()
     if dl.wait():
@@ -278,6 +284,7 @@ def main():
     with open("/content/bundle.tar.gz", "wb") as f:
         f.write(base64.b64decode(BUNDLE))
     sh(f"tar -xzf /content/bundle.tar.gz -C {REPO}")
+    dl = start_download() if JOB["mode"] == "run" else None
     # simulator env (micromamba, habitat-sim 0.2.2, Co-NavGPT2 patched) and the agent side in parallel
     sim_env = subprocess.Popen(["bash", "-c", f"bash {REPO}/experiments/habitat/conav_setup.sh > {WORK}/conav-setup.log 2>&1"])
     agent_side()
@@ -286,7 +293,7 @@ def main():
         raise SystemExit("CONAV SETUP FAILED")
     log(sh(f"tail -3 {WORK}/conav-setup.log"))
     phase("setup", t0)
-    probe() if JOB["mode"] == "probe" else run()
+    probe() if JOB["mode"] == "probe" else run(dl)
 
 
 try:
