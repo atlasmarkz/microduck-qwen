@@ -3,7 +3,8 @@
 Needs the kaggle CLI (`pip install kaggle`) and the user's own Kaggle API token, set up by the user; this script never
 reads or prints the token. A worker is one private script kernel, <user>/conav-<worker> (GPU, internet on); each push
 is a new version of it, so secrets the user attached to the worker once (MATTERPORT_TOKEN_ID / MATTERPORT_TOKEN_SECRET,
-needed by --mode run) stay attached.
+needed by --mode run) stay attached. The repository is private: the files the kernel needs are bundled into the pushed
+script (BUNDLE_PATHS at HEAD), so the kernel needs no GitHub credentials; the kernel is private.
 
     python experiments/habitat/kaggle_launch.py push --worker w1 --name probe1 --mode probe
     python experiments/habitat/kaggle_launch.py push --worker w1 --name xcheck1 --mode run --split val \
@@ -13,6 +14,7 @@ needed by --mode run) stay attached.
 """
 
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
@@ -24,6 +26,8 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+# what the kernel needs from this (private) repository, bundled into the pushed script at the pushed commit
+BUNDLE_PATHS = ["experiments/habitat", "microduck_qwen", "pyproject.toml", "requirements-vision.txt"]
 
 
 def kaggle(*args, check=True):
@@ -58,7 +62,11 @@ def push(a):
                       "env": dict(kv.split("=", 1) for kv in a.env)}
     source = (ROOT / "experiments/habitat/kaggle_job.py").read_text(encoding="utf-8")
     marker = "JOB = {}  # written by kaggle_launch.py"
-    assert marker in source
+    bmarker = 'BUNDLE = ""  # written by kaggle_launch.py'
+    assert marker in source and bmarker in source
+    bundle = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar.gz", commit, *BUNDLE_PATHS],
+                            capture_output=True, check=True).stdout
+    source = source.replace(bmarker, f'BUNDLE = "{base64.b64encode(bundle).decode()}"', 1)
     slug = f"conav-{a.worker}"
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / "job.py").write_text(source.replace(marker, "JOB = " + json.dumps(job), 1), encoding="utf-8")

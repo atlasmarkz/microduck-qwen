@@ -3,7 +3,8 @@ job by kaggle_launch.py. Everything is installed per session exactly as on Colab
 
 JOB (written in by kaggle_launch.py):
   name        output folder under /kaggle/working
-  commit      microduck-qwen commit to check out (pushed to GitHub)
+  commit      microduck-qwen commit whose files are bundled into the kernel (BUNDLE; the repository is private, so the
+              kernel needs no GitHub credentials)
   mode        "probe": hardware, EGL + habitat-sim rendering on a public test scene, the Qwen server's chat and
               /v1/score endpoints (no HM3D, no secrets);
               "run": conav_par.sh over HM3D v0.2 val (downloaded with the user's Matterport token, read from this
@@ -27,6 +28,8 @@ import time
 import urllib.request
 
 JOB = {}  # written by kaggle_launch.py
+# base64 tar.gz of the needed paths at JOB["commit"] (the repository is private)
+BUNDLE = ""  # written by kaggle_launch.py
 
 START = time.time()
 WORK = "/kaggle/working/" + JOB["name"]
@@ -260,8 +263,10 @@ def main():
     hardware()
     content_dir()
     egl_vendor()
-    sh(f"git clone -q https://github.com/atlasmarkz/microduck-qwen.git {REPO} && "
-       f"git -C {REPO} checkout -q {JOB['commit']}")
+    os.makedirs(REPO, exist_ok=True)
+    with open("/content/bundle.tar.gz", "wb") as f:
+        f.write(base64.b64decode(BUNDLE))
+    sh(f"tar -xzf /content/bundle.tar.gz -C {REPO}")
     # simulator env (micromamba, habitat-sim 0.2.2, Co-NavGPT2 patched) and the agent side in parallel
     sim_env = subprocess.Popen(["bash", "-c", f"bash {REPO}/experiments/habitat/conav_setup.sh > {WORK}/conav-setup.log 2>&1"])
     agent_side()
