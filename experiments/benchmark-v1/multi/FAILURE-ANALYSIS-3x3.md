@@ -1,0 +1,74 @@
+# Multi-robot MuJoCo 3×3: where teams fail (development selection data) and what CoVer-Nav must fix here
+
+Data: the development selection run (`runs/multi-dev/select-3x3/scores.jsonl`; 10 configurations × the first 10 valid
+development layouts, seeds 125000–125009, native Windows, 2026-12-05). Development data only: no held-out layout is
+looked at. Analysis scripts: one-off, reproduced from `scores.jsonl` (fields: success, declaring_duck, fell, per-duck
+first sighting and skill error, makespan, first sighting, paths, redundancy, contacts).
+
+## 1. Outcomes per layout
+
+S success, N nobody declared, W declared at the wrong place, F fell.
+
+| configuration | 00 | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | SR |
+| :--- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| Cost-Utility K=2 | S | S | S | S | S | S | S | S | S | S | 10 |
+| Multi-SemExp K=2 | S | S | S | S | S | S | S | S | S | S | 10 |
+| Co-NavGPT K=2 | S | S | S | S | N | S | N | S | S | S | 8 |
+| DM3-Nav K=2 | S | S | N | S | S | S | N | S | S | S | 8 |
+| VLFM K=2 | S | S | S | S | N | S | F | S | S | S | 8 |
+| Independent K=2 | S | S | S | S | N | S | S | N | S | S | 8 |
+| Greedy K=2 | S | S | S | S | N | N | N | S | S | S | 7 |
+| MCoCoNav K=2 | S | S | N | S | N | S | S | S | N | S | 7 |
+| Random K=2 | S | N | S | S | N | N | S | N | S | S | 6 |
+| Independent K=1 | S | S | N | S | N | N | S | N | N | N | 4 |
+
+**There is not a single false declaration (W) in 100 episodes.** Every failure is a team that never declared, plus one
+fall (VLFM, 125006). This differs from Habitat, where false detections are the main failure CoVer-Nav targets.
+
+## 2. Why nobody declared (24 failures)
+
+| kind | count | what happened |
+| :--- | :-: | :--- |
+| never sighted | 17 | both ducks used up their exploration ("target colour not found while exploring"); hardest layouts 125004 (7 configurations fail) and 125006 |
+| **sighted, not declared** | **6** | one duck saw the ball, then its approach stopped on a recoverable guard (5× "视觉保护停止：partial", the vision guard losing a partly visible ball; 1× "outside map / clearance"). The teammate never learned of the sighting and kept exploring elsewhere until its own budget ran out |
+| fell | 1 | VLFM, 125006 |
+
+In 6 of 24 failures (25 %) the team had the answer and lost it: the information stayed with the duck that failed.
+
+## 3. Where successful teams spend their time
+
+| configuration | MSPL | makespan (s) | first sighting / makespan | redundancy | max path / d* | duck-duck contact steps |
+| :--- | :-: | :-: | :-: | :-: | :-: | :-: |
+| Cost-Utility | 0.603 | 153 | 0.67 | 0.13 | 1.88 | 123 |
+| Multi-SemExp | 0.513 | 198 | 0.73 | 0.12 | 2.43 | 76 |
+| DM3-Nav | 0.479 | 148 | 0.67 | 0.10 | 1.98 | 4 |
+| VLFM | 0.476 | 160 | 0.76 | 0.13 | 2.31 | 195 |
+| Co-NavGPT | 0.460 | 197 | 0.71 | 0.12 | 3.52 | 74 |
+
+- Search dominates: two thirds to three quarters of a successful episode passes before anyone sees the ball.
+- Teammates walking on after the sighting cost little MSPL: stopping them at the first sighting would add only
+  +0.006 to +0.021 (constant-speed estimate). Early stopping alone is not worth a method.
+- Duck-duck contact is frequent (up to 195 contact steps per episode) and the one fall happened in a crowded run:
+  physical interference is a legged-robot team failure that Habitat's point robots cannot show.
+
+## 4. Consequences for CoVer-Nav in MuJoCo (design draft, to be agreed before any code)
+
+The method keeps its three parts; what they act on in this world:
+
+1. **Team-shared hypothesis board → cooperative recovery (main lever here).** Every sighting becomes a team hypothesis
+   (estimated ball position from the duck's map, confidence from the colour detector). When the sighting duck stops on
+   a recoverable guard, the hypothesis stays open and the free teammate with the lowest travel cost gets a *verify* task:
+   a viewpoint at the hypothesis from a different bearing (as in Habitat), not more frontier exploration. Targets the
+   6/24 "sighted, not declared" failures.
+2. **Calibrated VLM yes/no only where the detector is unsure.** The partial-visibility guard stops are exactly the
+   ambiguous views; a first-token yes/no probability (`/v1/score`-style, the local `vlm_logodds`) from the verifying
+   viewpoint decides whether to approach or reject. No extra VLM calls on clear sightings.
+3. **Explore-or-verify allocation with shared negative evidence and spacing.** Frontier value × (1 − posterior mass
+   already ruled out by any duck's views), minus travel cost (Cost-Utility's strength), plus a separation term between
+   ducks' goals to cut contacts and falls; Hungarian assignment re-solved on events (sighting, guard stop, arrival).
+
+Honest limits on the development set: Cost-Utility and Multi-SemExp are already 10/10, so CoVer-Nav cannot win on SR
+here; its expected gains are robustness (recovered sightings, fewer contacts/falls), MSPL/makespan, and larger teams
+(K = 3/4, where recovery and spacing matter more). Whether this suffices is decided on the held-out layouts, which
+nothing here has seen. Development of CoVer-Nav uses only development seeds (125010 onwards for new layouts, keeping
+125000–125009 as the selection set).
