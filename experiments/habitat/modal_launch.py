@@ -20,7 +20,7 @@ import modal
 
 app = modal.App("conav")
 image = (modal.Image.from_registry("nvidia/cuda:12.8.1-base-ubuntu22.04", add_python="3.13")
-         .apt_install("build-essential", "curl", "bzip2", "ca-certificates", "git", "procps", "libegl1", "libgl1", "libglvnd0",
+         .apt_install("build-essential", "wget", "unzip", "curl", "bzip2", "ca-certificates", "git", "procps", "libegl1", "libgl1", "libglvnd0",
                       "libopengl0", "fonts-liberation")
          .env({"NVIDIA_DRIVER_CAPABILITIES": "all"}))   # graphics (EGL) as well as compute, if the runtime honours it
 volume = modal.Volume.from_name("conav-out", create_if_missing=True)
