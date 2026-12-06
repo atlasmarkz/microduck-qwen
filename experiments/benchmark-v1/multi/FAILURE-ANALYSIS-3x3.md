@@ -72,3 +72,44 @@ here; its expected gains are robustness (recovered sightings, fewer contacts/fal
 (K = 3/4, where recovery and spacing matter more). Whether this suffices is decided on the held-out layouts, which
 nothing here has seen. Development of CoVer-Nav uses only development seeds (125010 onwards for new layouts, keeping
 125000–125009 as the selection set).
+
+## 5. CoVer-Nav development rounds 1–3 (K = 2, development seeds only, 2026-12-06)
+
+Implemented: parts 1–2 of section 4 (shared board, reopen on a duck's end, verify task to the nearest active duck,
+VLM yes/no for partial sightings) and the spacing term of part 3; shared negative evidence is not yet implemented.
+Rounds: selection set 125000–09, round 2 125010–19, round 3 125020–29 (`runs/multi-dev/{select,dev2,dev3}-3x3`).
+
+| method | layouts | SR | MSPL | makespan of successes (s) | duck-duck contact steps | falls |
+| :--- | :-: | :-: | :-: | :-: | :-: | :-: |
+| **CoVer-Nav** | 30 | **28** | **0.548** | 133 | 3763 | 1 |
+| Cost-Utility | 30 | 25 | 0.489 | 126 | 1877 | 0 |
+| CoVer-Nav without spacing | 20 (rounds 2–3) | 19 | 0.543 | 120 | 1750 | 1 |
+| Multi-SemExp | 20 (selection + round 3) | 20 | 0.531 | 159 | 1056 | 0 |
+
+Per round (SR / MSPL):
+
+| method | selection | round 2 | round 3 |
+| :--- | :-: | :-: | :-: |
+| CoVer-Nav | 9 / 0.508 | 10 / 0.647 | 9 / 0.490 |
+| Cost-Utility | 10 / 0.603 | 7 / 0.401 | 8 / 0.462 |
+| CoVer-Nav without spacing | - | 9 / 0.486 | 10 / 0.601 |
+| Multi-SemExp | 10 / 0.513 | - | 10 / 0.549 |
+
+What this shows, and what it does not:
+- CoVer-Nav beats Cost-Utility on the 30 shared layouts (+3 SR, +0.059 MSPL), but **not Multi-SemExp on the 20
+  layouts they share: 18/20, 0.499 against 20/20, 0.531.** Round-to-round swings of the same method (Cost-Utility
+  10 → 7 → 8) are as large as the gaps between methods, so no ranking here is firm.
+- **Recovery rarely fires:** a verify task was assigned in 3 of 50 CoVer-Nav episodes (125006: not declared;
+  125015 without spacing: declared; 125021: declared but slow, MSPL 0.11). The VLM check never rejected a hypothesis.
+  The dominant failure of this world (never sighted, section 2) is not what parts 1–2 act on.
+- **The spacing term does not reduce contacts:** CoVer-Nav has the most duck-duck contact (round 3: 691 contact
+  steps with spacing, 689 without, Cost-Utility 90, Multi-SemExp 291). Spacing acts on frontier goals only, while
+  contacts arise when both ducks approach the same sighted ball.
+- **New failure, 125025 (round 3): a fall caused by convergence.** Both ducks sighted the same ball (one hypothesis,
+  `by: [0, 1]`), both approached it, and they were 8–10 cm apart for the last 1.5 s before the simulator stopped
+  on an unstable robot. CoVer-Nav without spacing succeeded on the same layout.
+
+Next design candidates (to agree before building): (a) one approacher per hypothesis: a duck that sights a
+hypothesis already owned by a teammate keeps its distance or explores instead of approaching it, which targets
+the convergence fall and the contacts; (b) shared negative evidence in frontier value (part 3 of section 4), the
+only part aimed at the never-sighted failures; (c) K = 3 / 4 development runs, where both matter more.
