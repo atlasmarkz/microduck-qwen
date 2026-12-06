@@ -529,7 +529,8 @@ class CoVerNav(CostUtility):
     asks_verification = True
     SAME_M = 0.5            # sightings closer than this are one hypothesis
     SPACING_M = 1.2         # a frontier this close to a teammate is penalised ...
-    SPACING_WEIGHT = 1.0    # ... by up to this many metres of frontier
+    SPACING_WEIGHT = float(__import__("os").environ.get("MICRODUCK_COVER_SPACING", "1.0"))  # ... by up to this many
+    # metres of frontier (development ablation: 0 = Cost-Utility exploration + the hypothesis board and recovery)
     REJECT_LOGODDS = -4.0   # partial sighting dropped when log P(Yes) - log P(No) is below this (P(Yes) < 0.018)
 
     def __init__(self, ducks, seed=0, **kwargs):
