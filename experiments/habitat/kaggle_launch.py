@@ -77,6 +77,13 @@ def make_job(a, platform, out_root):
     return job
 
 
+def token_dataset():
+    """KAGGLE_TOKEN_DATASET=<slug>: the user's own private dataset with token.env (the Matterport token), attached to
+    run jobs; Kaggle Secrets do not answer in API-pushed versions. Only the slug is known here, never the contents."""
+    slug = os.environ.get("KAGGLE_TOKEN_DATASET", "")
+    return [f"{username()}/{slug}"] if slug else []
+
+
 def push(a):
     # a version pushed while another is queued or running takes a second batch GPU session (the account has 2), and
     # stale versions then block every new push: one live version per worker
@@ -91,7 +98,7 @@ def push(a):
         (Path(d) / "kernel-metadata.json").write_text(json.dumps({
             "id": f"{username()}/{slug}", "title": slug, "code_file": "job.py", "language": "python",
             "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_tpu": False,
-            "enable_internet": True, "machine_shape": "NvidiaTeslaT4", "dataset_sources": [],
+            "enable_internet": True, "machine_shape": "NvidiaTeslaT4", "dataset_sources": token_dataset(),
             "competition_sources": [], "kernel_sources": [], "model_sources": []}, indent=1))
         print(kaggle("kernels", "push", "-p", d))
     print("PUSHED", slug, json.dumps(job))

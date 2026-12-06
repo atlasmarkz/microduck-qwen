@@ -214,7 +214,16 @@ def probe():
 
 def start_download():
     """HM3D v0.2 val, started before the environment setup so the two overlap (run mode)."""
-    if len(TOKEN) == 2:   # Modal secret
+    import glob
+    files = glob.glob("/kaggle/input/**/token.env", recursive=True)
+    if len(TOKEN) < 2 and files:
+        # Kaggle: the user's own private dataset holding token.env (KEY=VALUE lines), attached by kaggle_launch.py;
+        # Kaggle Secrets do not answer in API-pushed versions. Values are read here and passed only to the download.
+        for line in open(files[0], encoding="utf-8"):
+            k, _, v = line.strip().partition("=")
+            if k in ("MATTERPORT_TOKEN_ID", "MATTERPORT_TOKEN_SECRET"):
+                TOKEN[k] = v.strip()
+    if len(TOKEN) == 2:   # Modal secret or the private dataset
         child = dict(os.environ, HABITAT_DATA="/content/data", **TOKEN)
     else:
         from kaggle_secrets import UserSecretsClient  # Kaggle's own client; the values stay in this process's memory
