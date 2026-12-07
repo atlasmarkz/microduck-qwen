@@ -98,6 +98,16 @@ perception") rests on the re-run rows.
   ground-truth-semantics map has it too (`agent.Find_Goal and agent_GT.Find_Goal`), else a failure, without STOP within 0.2 m of a goal view point, and its SPL uses the
   straight-line distance between start and end (`get_spl`). Its 0.716 / 0.387 may therefore not be habitat's SUCCESS /
   SPL that the other rows use. Our MCoCoNav runs record both (`metrics` = habitat, `mcoconav_internal` = its own).
+- **MCoCoNav smoke test on Kaggle (2026-12-07, commit 84bf9aa, scene q3zU7Yy5E5s, 5 episodes): runs end to end.**
+  Fixes needed on the way, all outside its decision logic: the `img/` folder it writes its legend to, and
+  `SIMULATOR.AGENTS` listing exactly NUM_AGENTS agents (its 2-robot task file kept the 3-agent default). Habitat success
+  2/5 (bed, toilet; 64 and 69 steps); 3 episodes ran to 500 steps. MCoCoNav's internal success 1/5: on the bed episode
+  both robots' predicted maps had the bed but neither ground-truth-semantics map did, so its own log counts a failure
+  where habitat counts a success (the hook reproduces its log: internal SR 0/4 after 4 episodes). **Cost: 32 min per
+  episode on average** (7 min for the quick successes, 47-51 min at 500 steps); 476 Qwen calls, of which 138 free-text
+  captions (425 tokens, 31 s each) make up 4290 of the 4640 s of VLM time; the rest of an episode is per-step
+  perception (RedNet, Mask R-CNN, YOLOv10 for two robots). At this rate the full val is ~530 GPU hours and a 360-episode
+  subset ~190 h for one process: the subset size has to be decided again (Co-NavGPT took 5.6 min per episode).
 - **MCoCoNav run settings** are its own (its task config: sliding off, depth 0.5-5 m; Co-NavGPT2's: sliding on,
   depth 0-5 m), its perception (RedNet + Mask R-CNN + YOLOv10m), and Qwen3-VL-4B in place of GLM-4V-9B through its
   answer-probability protocol (first-token probabilities; greedy decoding where its server sampled at T = 0.8).
