@@ -5,9 +5,10 @@ Environment: CONAV_EPISODE_LOG (required), CONAV_MAX_EPISODES, CONAV_PLATFORM, C
 
 `metrics` are habitat's own measures (SUCCESS within 0.2 m of a goal view point after STOP, SPL against the geodesic
 shortest path, DISTANCE_TO_GOAL), as for every other method here. `mcoconav_internal` is what MCoCoNav's own log counts:
-an episode succeeds when some robot has the goal class in its predicted map and also in its ground-truth-semantics map
-(agent.Find_Goal and agent_GT.Find_Goal), with SPL from the straight-line distance between start and end
-(agent.get_spl); an unknown goal label (goal_id + 4 > 24) fails. Both are kept so its paper number can be related to
+the first robot (by index) with the goal class in its predicted map decides: the episode succeeds if that robot's
+ground-truth-semantics map has it too (agent.Find_Goal and agent_GT.Find_Goal), else it fails; SPL is the best robot's
+straight-line SPL (agent.get_spl, max over robots). main.py applies this also to unknown goal labels
+(goal_id + 4 > 24), which are flagged in the record. Both are kept so its paper number can be related to
 the standard one.
 """
 
@@ -49,7 +50,14 @@ def episode_end(env, agents, agents_gt, args, count, agg_metrics):
     unknown = int(agents[0].goal_id) + 4 > 24
     found = [bool(a.Find_Goal) for a in agents]
     found_gt = [bool(a.Find_Goal) for a in agents_gt] if agents_gt else [None] * len(agents)
-    internal_success = (not unknown) and any(f and (g is None or g) for f, g in zip(found, found_gt))
+    # exactly main.py's HM3D rule: the first robot (by index) that found the goal decides; it counts only if that
+    # robot's ground-truth-semantics map has the goal too. main.py counts it also for an unknown label (despite its
+    # comment), so this does as well; unknown_label is recorded separately.
+    internal_success = False
+    for f, g in zip(found, found_gt):
+        if f:
+            internal_success = bool(g) if g is not None else True
+            break
     now = time.time()
     record = {"count": count, "episode_id": str(episode.episode_id), "scene": os.path.basename(episode.scene_id),
               "goal": episode.object_category, "planner": "mcoconav", "num_agents": args.num_agents,
