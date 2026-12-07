@@ -77,20 +77,27 @@ plans on train scenes, trained locally (no CU). Proposed only if CoVer-Nav's hea
 
 Official HM3D v0.2 2-robot numbers (Co-NavGPT v3 Table I; MCoCoNav Table 1 has identical rows):
 
+Decision (user, 2026-12-06): the non-VLM baselines are **cited** from the papers, marked †; only the VLM methods
+are re-run with our VLM and detector. Those four come from the Co-NavGPT paper, whose code and detector our pipeline
+uses, so they share our evaluation setup and need no re-run. The main claim ("better with the same VLM and the same
+perception") rests on the re-run rows.
+
 | Method | Official SR / SPL | Our run | Check |
 | :--- | :---: | :--- | :--- |
-| Greedy | 0.611 / 0.328 | cited; local run if WSL Habitat works | - |
-| Cost-Utility | 0.625 / 0.323 | cited; local run if WSL Habitat works | - |
-| Random Sampling | 0.636 / 0.336 | **full val (~12 CU)** | pipeline check: no VLM, so it must agree within ±0.03 |
-| Multi-SemExp | 0.612 / 0.327 | cited | - |
-| Co-NavGPT | GPT-4o 0.666 / 0.368; GLM-4V re-run 0.598 / 0.316 | Qwen3-VL-4B, full val, running | expected inside 0.60-0.67 |
-| MCoCoNav | GLM-4V-9B 0.716 / 0.387 | Qwen3-VL-4B, measured first | reported with the VLM difference |
-| **CoVer-Nav (ours)** | - | full val | - |
+| Greedy † | 0.611 / 0.328 | cited | - |
+| Cost-Utility † | 0.625 / 0.323 | cited | - |
+| Random Sampling † | 0.636 / 0.336 | cited (Kaggle full val optional, only if quota is left over) | - |
+| Multi-SemExp † | 0.612 / 0.327 | cited | - |
+| Co-NavGPT | GPT-4o 0.666 / 0.368; GLM-4V re-run 0.598 / 0.316 | **re-run**, Qwen3-VL-4B, full val (Colab, nearly done: 0.655 at 0.2 m, 894/1000) | inside 0.60-0.67: this is the pipeline check that the Random run was for |
+| MCoCoNav | GLM-4V-9B 0.716 / 0.387 | **re-run**, Qwen3-VL-4B (Kaggle; matched subset first, then full val) | reported with the VLM and detector differences |
+| DM3-Nav † | 0.746 / 0.382 | cited, with its detector difference noted | - |
+| **CoVer-Nav (ours)** | - | full val (Colab) | - |
 
 - **Tolerance.** With n = 1000 the 95% interval of SR is about ±0.03, so "agrees" means within ±0.03 SR and SPL.
 - **Success distance.** The two papers state different success distances (Co-NavGPT v3: 0.1 m; MCoCoNav: 0.2 m) but
-  share the same baseline rows, and Co-NavGPT2's code uses 0.2 m. We log the stop distance, so every run reports both,
-  and the Random check shows which distance the official rows correspond to.
+  share the same baseline rows, and Co-NavGPT2's code uses 0.2 m. We log the stop distance, so every run reports both.
+  The Co-NavGPT (Qwen) re-run settles it: 0.655 at 0.2 m against 0.406 at 0.1 m (at 894/1000), so the official rows
+  are at 0.2 m.
 - **Detector.** The detector stays the Co-NavGPT2 one for every method (MCoCoNav's paper used YOLOv10m + RedNet; noted).
 - If a baseline falls outside the tolerance, we stop and find the cause before running more methods.
 
@@ -103,7 +110,7 @@ high-RAM T4 (P=5, 2.17 CU/h), so ~40 CU, not the ~28 first estimated; balance 11
 | :--- | :--- | :--- |
 | Local (Windows / WSL2, RTX 3060) | free | multi-robot MuJoCo 3×3 incl. CoVer-Nav; offline calibration fits. Single-robot held-out: run 1 only (user, 2026-12-06: single-robot results are not in the paper; runs 2-3 cancelled) |
 | Colab, high-RAM T4 | 112 CU | step 1; step 3 (gate) + CoVer-Nav smoke test; step 6 (CoVer-Nav full val). ~40 CU left after that |
-| Kaggle, T4 ×2, 4 vCPU, ≤12 h per session | ~30 h/week (+15 with Colab Pro linked, to confirm) | step 2 (Random), Greedy / Cost-Utility re-checks, step 7 (MCoCoNav: matched subset first, extended to full val over the following weeks), K=1/3 |
+| Kaggle, T4 ×2, 4 vCPU, ≤12 h per session | 45 h/week (Colab Pro linked) | step 7 (MCoCoNav: matched subset first, extended to full val over the following weeks) with a Co-NavGPT (Qwen) anchor on the same subset; K=1/3. Random only with leftover quota |
 | Modal, T4 only | $30/month (~$1.2/h for T4 + 8 cores + 32 GB) | step 5 (CoVer-Nav dev iterations on train) and ablations A1-A4 on a fixed 200-episode matched val subset; only if EGL renders there |
 | Azure | reserve | unused unless a deadline needs it |
 
@@ -115,16 +122,25 @@ downloaded per session with the user's token (a platform secret the user sets) o
 re-hosted. Kaggle runs are scene shards that finish within one session (~4 vCPU gives about half the Colab throughput,
 2-3 processes); MCoCoNav's full val is ~140 Kaggle hours, so its matched subset comes first.
 
+Cross-platform result (2026-12-06): Kaggle repeats itself exactly (4/4 episodes identical across two sessions) but
+matches Colab on only 1/4; the episodes diverge before the first VLM call, so the difference is on the Habitat
+side (detector / mapping; 4 vs 8 vCPU or cuDNN algorithm choice are the suspects), not in Qwen. Exact per-episode
+agreement across platforms is therefore dropped as an admission test. Instead, **a method run on Kaggle is compared
+only with runs on Kaggle**: Co-NavGPT (Qwen) is re-run on Kaggle on the same MCoCoNav subset as the anchor, so
+MCoCoNav vs Co-NavGPT is same-platform, and its Colab full-val number links the subset to the full val. Whether
+Colab repeats itself is checked once after the Colab val (the same 4 episodes, <1 CU).
+
 | Step | Where | Cost | Time | Gate |
 | :--- | :--- | :---: | :---: | :--- |
 | 0. Full related-work pass (DM3-Nav, HM3D-M3, GoalVLM, FaT, AECNav) to confirm the novelty | local | 0 | done | if taken, revise before building |
 | 1. Co-NavGPT (Qwen) full val finishes (running) | Colab | ~40 CU | ~23:00 GMT 12-06 | its band check (section 3) |
-| 2. Random full val: pipeline check | Kaggle | ~24 h quota | 1-2 sessions | within ±0.03 of 0.636 |
+| 2. ~~Random full val~~: dropped (user, 2026-12-06); Random is cited, and step 1 is the pipeline check | - | 0 | - | - |
 | 3. Train-derived dev split (120 episodes): failure breakdown of Co-NavGPT (Qwen) + oracle-verification ceiling | Colab | ~10 CU | ~5 h | **go/no-go**: ceiling gain ≥ 5 SR points |
 | 4. Build CoVer-Nav in `conav_hooks.py` | local | 0 | done (bf87307) | - |
 | 5. Develop and calibrate on train (3-4 iterations) | Modal (else Colab) | ~$11 | ~1-2 days | freeze and register before val |
 | 6. CoVer-Nav full val | Colab | ~40 CU | ~18 h | - |
-| 7. MCoCoNav (Qwen): cost on 5 val_mini episodes, matched subset (10 per scene, 360), then full val | Kaggle | quota | weeks | MCoCoNav reports ~883 s per episode, about 4x Co-NavGPT |
+| 7a. Integrate MCoCoNav into the cloud pipeline (upstream cloned at runtime, never vendored: no licence; Qwen in place of GLM-4V) | local | 0 | ~1 day | runs on 5 val_mini episodes on Kaggle |
+| 7b. MCoCoNav (Qwen) + Co-NavGPT (Qwen) anchor on the matched subset (10 per scene, 360), then MCoCoNav full val | Kaggle | quota | weeks | MCoCoNav reports ~883 s per episode, about 4x Co-NavGPT |
 | A1-A4. Ablations on a fixed 200-episode matched val subset | Modal (else Kaggle) | ~$18 | ~1 day | - |
 
 Because every run logs per-episode results, subsets are compared with CoVer-Nav and Co-NavGPT on exactly the same
