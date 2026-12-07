@@ -81,6 +81,31 @@ def close_json(raw):
     return text, True
 
 
+STRING_SETS = {"[Yes, No]": ["Yes", "No"], "[A, B, C, D]": ["A", "B", "C", "D"],
+               "[a, b, c, d]": [chr(ord("a") + i) for i in range(26)]}
+
+
+def string_scores(tokenizer, logits, asked):
+    """MCoCoNav's answer scores: softmax of the first generated token's logits, restricted to the requested strings'
+    tokens and renormalised. As in its GLM server, the space-prefixed tokens (" Yes", " A", " a") are used when the
+    plain ones carry no probability at all. Greedy decoding, so the logits are unprocessed (the GLM server sampled
+    at temperature 0.8, top-p 0.8, which zeroes most tokens and is why it needed that fallback)."""
+    import torch
+
+    strings = STRING_SETS[asked]
+    probs = torch.softmax(logits.float(), dim=-1)
+
+    def pick(texts):
+        return probs[[tokenizer.encode(t, add_special_tokens=False)[0] for t in texts]]
+
+    p = pick(strings)
+    if float(p.sum()) == 0.0:
+        p = pick([" " + s for s in strings])
+    if float(p.sum()) == 0.0:
+        return [1.0 / len(strings)] * len(strings)   # the GLM server drew random scores here; uniform is deterministic
+    return (p / p.sum()).tolist()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8000)
@@ -155,10 +180,17 @@ def main():
                 self.send_error(400, f"input of {n_in} tokens exceeds {args.max_input_tokens}")
                 return
             max_new = int(body.get("max_tokens") or 300)
+            # MCoCoNav's GLM-4V server protocol: the last message may carry "return_string_probabilities" ("[Yes, No]",
+            # "[A, B, C, D]" or "[a, b, c, d]", the last meaning all 26 letters); the reply's message then has "scores",
+            # the first generated token's probabilities over those strings, renormalised (string_scores)
+            asked = body["messages"][-1].get("return_string_probabilities")
             started = time.perf_counter()
             with lock, torch.inference_mode():
                 output = model.generate(**inputs.to(model.device), max_new_tokens=max_new,
-                                        do_sample=False, use_cache=True)
+                                        do_sample=False, use_cache=True,
+                                        output_scores=bool(asked), return_dict_in_generate=True)
+            scores = string_scores(processor.tokenizer, output.scores[0][0], asked) if asked else None
+            output = output.sequences
             raw = processor.tokenizer.decode(output[0, n_in:], skip_special_tokens=True)
             latency = time.perf_counter() - started
             n_out = int(output.shape[1] - n_in)
@@ -170,11 +202,15 @@ def main():
                 f.write(json.dumps({"time": time.time(), "images": len(images), "input_tokens": n_in,
                                     "output_tokens": n_out, "max_tokens": max_new, "latency_s": round(latency, 3),
                                     "requested_temperature": body.get("temperature"),
-                                    "json_mode": json_mode,
+                                    "json_mode": json_mode, "string_probabilities": asked,
+                                    "scores": scores and [round(s, 5) for s in scores],
                                     "repaired": repaired, "output": raw}) + "\n")
+            message = {"role": "assistant", "content": content}
+            if asked is not None or "return_string_probabilities" in body["messages"][-1]:
+                message["scores"] = scores if scores is not None else [0, 0]   # as the GLM server without a request
             reply = {"id": "qwen-%d" % int(time.time() * 1000), "object": "chat.completion", "created": int(time.time()),
                      "model": MODEL, "choices": [{"index": 0, "finish_reason": "length" if n_out >= max_new else "stop",
-                                                  "message": {"role": "assistant", "content": content}}],
+                                                  "message": message}],
                      "usage": {"prompt_tokens": n_in, "completion_tokens": int(output.shape[1] - n_in),
                                "total_tokens": int(output.shape[1])}}
             data = json.dumps(reply).encode()

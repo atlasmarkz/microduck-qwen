@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run one Co-NavGPT2 configuration over a whole split with P parallel processes (one shared Qwen server):
+# Run one Co-NavGPT2 (or MCoCoNav: CONAV_PLANNER=mcoconav) configuration over a whole split with P parallel processes (one shared Qwen server):
 #
 #   CONAV_PLANNER=vlm bash experiments/habitat/conav_par.sh OUT_DIR NUM_AGENTS SPLIT P [SCENE ...]
 #
@@ -27,14 +27,17 @@ PY
 )
 echo "$groups" > "$out/groups.txt"
 # start the shared Qwen server once, before the processes (conav_run.sh would otherwise race to start it)
-if { [ "${CONAV_PLANNER:-vlm}" = vlm ] || [ "${CONAV_PLANNER:-vlm}" = cover ]; } && ! curl -sf -o /dev/null --max-time 10 http://127.0.0.1:8000/health; then
+case "${CONAV_PLANNER:-vlm}" in vlm|cover|mcoconav) needs_qwen=1 ;; *) needs_qwen=0 ;; esac
+if [ $needs_qwen = 1 ] && ! curl -sf -o /dev/null --max-time 10 http://127.0.0.1:8000/health; then
   (cd "$repo" && nohup python3 -u experiments/habitat/qwen_openai_server.py --port 8000 > /content/qwen-server.log 2>&1 &)
   for _ in $(seq 1 120); do grep -q "QWEN SERVER READY" /content/qwen-server.log 2>/dev/null && break; sleep 5; done
 fi
+# MCoCoNav has its own codebase and runner (mcoco_run.sh, same interface)
+runner=conav_run.sh; [ "${CONAV_PLANNER:-vlm}" = mcoconav ] && runner=mcoco_run.sh
 i=0
 while read -r n scenes; do
   [ -z "$scenes" ] && continue
-  CONAV_SCENES="$scenes" bash "$repo/experiments/habitat/conav_run.sh" "$out/part-$i" "$agents" \
+  CONAV_SCENES="$scenes" bash "$repo/experiments/habitat/$runner" "$out/part-$i" "$agents" \
     "multi_objectnav_hm3d_$split.yaml" > "$out/part-$i.log" 2>&1 &
   echo "part-$i: $n episodes, scenes $scenes"
   i=$((i + 1))

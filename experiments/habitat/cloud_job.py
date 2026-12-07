@@ -246,7 +246,7 @@ def start_download():
 def run(dl):
     r = JOB["run"]
     t0 = time.time()
-    if r["planner"] in ("vlm", "cover"):
+    if r["planner"] in ("vlm", "cover", "mcoconav"):
         qwen_server()
     if dl.wait():
         log(open(f"{WORK}/hm3d-download.log").read()[-3000:])
@@ -301,6 +301,9 @@ def main():
         log(open(f"{WORK}/conav-setup.log").read()[-4000:])
         raise SystemExit("CONAV SETUP FAILED")
     log(sh(f"tail -3 {WORK}/conav-setup.log"))
+    if JOB.get("run", {}).get("planner") == "mcoconav":   # MCoCoNav's own env and perception, built from the conav env
+        sh(f"bash {REPO}/experiments/habitat/mcoco_setup.sh", logfile=f"{WORK}/mcoco-setup.log")
+        log(sh(f"tail -4 {WORK}/mcoco-setup.log"))
     phase("setup", t0)
     probe() if JOB["mode"] == "probe" else run(dl)
 
