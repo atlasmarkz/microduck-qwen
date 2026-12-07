@@ -23,6 +23,14 @@ mkdir -p "$out"
 variant="multi_objectnav_hm3d_run$(echo "$out" | tr '/' '_').yaml"
 sed "s/^  SPLIT: val$/  SPLIT: $split/" "$cfgdir/$base.yaml" > "$cfgdir/$variant"
 grep -q "^  SPLIT: $split$" "$cfgdir/$variant" || { echo "split not set in $variant"; exit 1; }
+# MCoCoNav's habitat overlay defaults to SIMULATOR.AGENTS = [AGENT_0, AGENT_1, AGENT_2] and creates NUM_AGENTS sim agents,
+# then loops over AGENTS; its 2-robot task file sets NUM_AGENTS: 2 without AGENTS, so reset() indexes a third agent that
+# does not exist. As its own 1-robot file does (AGENTS: ["AGENT_0"]), list exactly NUM_AGENTS agents.
+if ! grep -q "^  AGENTS:" "$cfgdir/$variant"; then
+  agents_list=$(seq 0 $((agents - 1)) | sed 's/.*/"AGENT_&"/' | paste -sd, -)
+  sed -i "/^  NUM_AGENTS: /a\  AGENTS: [$agents_list]" "$cfgdir/$variant"
+fi
+grep -q "^  NUM_AGENTS: $agents$" "$cfgdir/$variant" || { echo "NUM_AGENTS is not $agents in $variant"; exit 1; }
 if [ -n "${CONAV_SCENES:-}" ]; then
   list=$(echo "$CONAV_SCENES" | sed 's/[^,][^,]*/"&"/g')
   sed -i "/^  SPLIT: /a\  CONTENT_SCENES: [$list]" "$cfgdir/$variant"
