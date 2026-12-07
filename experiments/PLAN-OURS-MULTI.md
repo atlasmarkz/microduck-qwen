@@ -93,6 +93,14 @@ perception") rests on the re-run rows.
 | DM3-Nav † | 0.746 / 0.382 | cited, with its detector difference noted | - |
 | **CoVer-Nav (ours)** | - | full val (Colab) | - |
 
+- **MCoCoNav's own success measure differs** (read in its code, 2026-12-07; to be confirmed on runs). Its log counts an
+  episode as a success when some robot has the goal class in its predicted map and in its ground-truth-semantics map
+  (`agent.Find_Goal and agent_GT.Find_Goal`), without STOP within 0.2 m of a goal view point, and its SPL uses the
+  straight-line distance between start and end (`get_spl`). Its 0.716 / 0.387 may therefore not be habitat's SUCCESS /
+  SPL that the other rows use. Our MCoCoNav runs record both (`metrics` = habitat, `mcoconav_internal` = its own).
+- **MCoCoNav run settings** are its own (its task config: sliding off, depth 0.5-5 m; Co-NavGPT2's: sliding on,
+  depth 0-5 m), its perception (RedNet + Mask R-CNN + YOLOv10m), and Qwen3-VL-4B in place of GLM-4V-9B through its
+  answer-probability protocol (first-token probabilities; greedy decoding where its server sampled at T = 0.8).
 - **Tolerance.** With n = 1000 the 95% interval of SR is about ±0.03, so "agrees" means within ±0.03 SR and SPL.
 - **Success distance.** The two papers state different success distances (Co-NavGPT v3: 0.1 m; MCoCoNav: 0.2 m) but
   share the same baseline rows, and Co-NavGPT2's code uses 0.2 m. We log the stop distance, so every run reports both.
