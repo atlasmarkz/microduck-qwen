@@ -19,8 +19,10 @@ data, P, wanted = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3:]
 # none left are dropped, so the groups balance the remaining work
 skip = os.environ.get("CONAV_SKIP_DONE")
 done = {line.strip() for line in open(skip) if line.strip()} if skip else set()
-counts = {f.name[:-8]: sum(1 for e in json.load(gzip.open(f))["episodes"]
-                           if f"{os.path.basename(e['scene_id'])}/{e['episode_id']}" not in done)
+# habitat-lab renumbers episodes by their index in the scene file (the raw episode_id values repeat), and that index is
+# the episode_id the hooks record, so the index is what is matched here
+counts = {f.name[:-8]: sum(1 for i, e in enumerate(json.load(gzip.open(f))["episodes"])
+                           if f"{os.path.basename(e['scene_id'])}/{i}" not in done)
           for f in sorted((data / "content").glob("*.json.gz"))}
 counts = {s: n for s, n in counts.items() if n}
 if wanted:
