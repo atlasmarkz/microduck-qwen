@@ -539,7 +539,8 @@ class CoVerNav(CostUtility):
        minus what a teammate's current goal will reveal anyway, instead of its length (MICRODUCK_COVER_GAIN=0: off).
     7. No early stop: a duck with no reachable frontier keeps searching while the team map still has frontiers (a
        teammate in a doorway blocks planning; one duck used to end at ~150 s and leave the rest of the search to its
-       teammate), up to PERSIST_MAX times per episode (keep_searching; MICRODUCK_COVER_PERSIST=0: off).
+       teammate), up to PERSIST_MAX times per episode (keep_searching). Off by default since round 6
+       (MICRODUCK_COVER_PERSIST=1: on).
     """
 
     name = "cover_nav"
@@ -552,7 +553,9 @@ class CoVerNav(CostUtility):
     YIELD = __import__("os").environ.get("MICRODUCK_COVER_YIELD", "1") != "0"   # one approacher per hypothesis
     GAIN = __import__("os").environ.get("MICRODUCK_COVER_GAIN", "1") != "0"     # negative-evidence frontier value
     GAIN_R_M = 1.8          # half a room: the unseen floor a frontier can reveal is counted within this radius
-    PERSIST = __import__("os").environ.get("MICRODUCK_COVER_PERSIST", "1") != "0"  # no early stop
+    # no early stop (B2): off by default since development round 6 (it never freed a stuck duck in round 5);
+    # MICRODUCK_COVER_PERSIST=1 switches it back on
+    PERSIST = __import__("os").environ.get("MICRODUCK_COVER_PERSIST", "0") != "0"
     PERSIST_MAX = 3
 
     def __init__(self, ducks, seed=0, **kwargs):

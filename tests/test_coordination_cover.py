@@ -39,6 +39,7 @@ class KeepSearchingTest(unittest.TestCase):
         self.assertFalse(C.Coordinator(2).keep_searching(0, m))
         self.assertFalse(C.CostUtility(2).keep_searching(0, m))
         team = C.CoVerNav(2)
+        team.PERSIST = True   # off by default since round 6
         answers = [team.keep_searching(0, m) for _ in range(team.PERSIST_MAX + 1)]
         self.assertEqual(answers, [True] * team.PERSIST_MAX + [False])
         team.duck_ended(1, {})
@@ -47,7 +48,12 @@ class KeepSearchingTest(unittest.TestCase):
     def test_no_frontier_left_ends_the_search(self):
         m = OccupancyMap(size_m=4.0)
         m.grid[:] = FREE
-        self.assertFalse(C.CoVerNav(2).keep_searching(0, m))
+        team = C.CoVerNav(2)
+        team.PERSIST = True
+        self.assertFalse(team.keep_searching(0, m))
+
+    def test_off_by_default(self):
+        self.assertFalse(C.CoVerNav(2).keep_searching(0, corridor_map()))
 
 
 if __name__ == "__main__":

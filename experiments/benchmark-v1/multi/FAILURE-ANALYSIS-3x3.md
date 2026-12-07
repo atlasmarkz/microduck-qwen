@@ -202,3 +202,18 @@ new development layouts from 125050, K = 2: CoVer-Nav (a) (`MICRODUCK_COVER_GAIN
 **Decision rule, fixed before the run:** B1 stays in CoVer-Nav if, on these 20 layouts, (a + B1) has at least as
 many successes as (a) and a higher mean MSPL; otherwise B1 is dropped and CoVer-Nav (a) is frozen. Either way B2 is
 dropped. Results: to be added below this line, without changing the rule.
+
+Results (125050–069, run 2026-12-07; `runs/multi-dev/dev6-3x3`):
+
+| method | SR | MSPL | duck-duck contact steps (layouts) | falls | failed layouts |
+| :--- | :-: | :-: | :-: | :-: | :--- |
+| **CoVer-Nav (a + B1)** | 18/20 | **0.491** | **1208 (4)** | 0 | 125052, 125060 |
+| CoVer-Nav (a) | 18/20 | 0.468 | 2212 (7) | 0 | 125064, 125065 |
+
+Paired MSPL difference (a + B1) − (a): +0.023, bootstrap 95 % [−0.120, +0.163], better on 11/20, worse on 9/20.
+
+**Decision by the rule: B1 stays** (equal successes, higher mean MSPL); B2 is dropped (`MICRODUCK_COVER_PERSIST`
+now defaults to off). The gain is small and not significant on its own: over rounds 5–6 B1 adds +0.042 (30 layouts,
+with B2) and +0.023 (20 new layouts), both intervals including 0; it also roughly halves duck-duck contact here.
+CoVer-Nav for the frozen protocol = hypothesis board + recovery + calibrated verification + spacing + one approacher
+per hypothesis (a) + negative-evidence frontier value (B1).
