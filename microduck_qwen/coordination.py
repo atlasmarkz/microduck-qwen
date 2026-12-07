@@ -95,6 +95,10 @@ class Coordinator:
         Base arms never ask."""
         return None
 
+    def may_approach(self, duck, seen):
+        """Whether this duck may stop exploring and approach the ball it has just seen. Base arms: always."""
+        return True
+
     # ---- what the team tells a duck ----------------------------------------------------------------------------
     def peer_points(self, duck):
         if not self.shares_positions:
@@ -523,6 +527,8 @@ class CoVerNav(CostUtility):
        sightings).
     4. Explore allocation: Cost-Utility's information-minus-travel score with goal discounting, plus a spacing term
        that keeps a duck's next frontier away from its teammates' current positions (fewer duck-duck contacts).
+    5. One approacher per hypothesis: a duck that sights a ball a teammate already owns or verifies does not approach
+       it, and that ball counts as the teammate's space in the spacing term (may_approach).
     """
 
     name = "cover_nav"
@@ -532,13 +538,14 @@ class CoVerNav(CostUtility):
     SPACING_WEIGHT = float(__import__("os").environ.get("MICRODUCK_COVER_SPACING", "1.0"))  # ... by up to this many
     # metres of frontier (development ablation: 0 = Cost-Utility exploration + the hypothesis board and recovery)
     REJECT_LOGODDS = -4.0   # partial sighting dropped when log P(Yes) - log P(No) is below this (P(Yes) < 0.018)
+    YIELD = __import__("os").environ.get("MICRODUCK_COVER_YIELD", "1") != "0"   # one approacher per hypothesis
 
     def __init__(self, ducks, seed=0, **kwargs):
         super().__init__(ducks, seed, **kwargs)
         self.board = []          # hypotheses: {id, xy, kind, owner, status, by, assigned_to, logodds}
         self.active = set(range(ducks))
         self.frames = {}
-        self.stats = {"hypotheses": 0, "reopened": 0, "assigned": 0, "rejected": 0}
+        self.stats = {"hypotheses": 0, "reopened": 0, "assigned": 0, "rejected": 0, "yielded": 0}
 
     def observe(self, duck, frame, colour):
         with self.lock:
@@ -620,12 +627,40 @@ class CoVerNav(CostUtility):
             return h["xy"]
         return None
 
+    def _taken_by(self, duck, h):
+        """The active teammate already on hypothesis h (its owner, or the duck verifying it), else None."""
+        for other in (h["owner"], h["assigned_to"]):
+            if other is not None and other != duck and other in self.active and h["status"] in ("owned", "assigned"):
+                return other
+        return None
+
+    def may_approach(self, duck, seen):
+        """One approacher per hypothesis (development round 4): a duck that sights a ball an active teammate already
+        owns or is verifying keeps exploring instead of converging on it (round 3, 125025: both ducks approached one
+        ball and fell). The hypothesis stays on the board, so if that teammate's episode ends without a declaration it
+        is reopened and handed to this duck as before. MICRODUCK_COVER_YIELD=0 switches the rule off (ablation)."""
+        if not self.YIELD or not seen:
+            return True
+        with self.lock:
+            x, y = self.positions.get(duck, seen[0]["world_position"][:2])
+            ball = min(seen, key=lambda c: distance(c["world_position"][:2], (x, y)))["world_position"][:2]
+            for h in self.board:
+                if distance(h["xy"], ball) < self.SAME_M:
+                    other = self._taken_by(duck, h)
+                    if other is not None:
+                        self.stats["yielded"] += 1
+                        self.log.append({"duck": duck, "yielded": h["id"], "to": other})
+                        return False
+        return True
+
     def frontier_targets(self, duck, position, mapper, avoid, inflate_m):
         field = geodesic_field(mapper, position, inflate_m)
         best = None
         with self.lock:
             others = [g for d, g in self.claims.items() if d != duck]
             mates = [p for d, p in self.positions.items() if d != duck and d in self.active]
+            if self.YIELD:   # a ball a teammate is approaching counts as that teammate's space too
+                mates += [h["xy"] for h in self.board if self._taken_by(duck, h) is not None]
         for centroid, size, cells in reachable_clusters(mapper, field, avoid):
             cost = min(field[c] for c in cells)
             discount = max((max(0.0, 1.0 - distance(centroid, g) / self.DISCOUNT_RADIUS_M) for g in others), default=0.0)

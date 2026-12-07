@@ -154,6 +154,8 @@ class Explorer:
         """
         for k in range(4):
             seen = self.look(color)
+            if seen and self.team is not None and not self.team.may_approach(self.duck, seen):
+                seen = []   # a teammate is already on this ball (CoVer-Nav): keep exploring; other arms always approach
             if seen and SETTLE:
                 seen = self.settle(color, seen)  # [] when the ball cannot be confirmed: keep turning and exploring
             if seen:
