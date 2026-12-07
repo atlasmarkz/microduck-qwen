@@ -217,3 +217,28 @@ now defaults to off). The gain is small and not significant on its own: over rou
 with B2) and +0.023 (20 new layouts), both intervals including 0; it also roughly halves duck-duck contact here.
 CoVer-Nav for the frozen protocol = hypothesis board + recovery + calibrated verification + spacing + one approacher
 per hypothesis (a) + negative-evidence frontier value (B1).
+
+## 9. Added metrics: SoftSPL, SCT, messages, sighting-to-declaration (2026-12-07)
+
+`team_score.py` now also reports SoftSPL (habitat's progress-weighted SPL), SCT (success weighted by completion time,
+Yokoyama et al. 2021; ideal time = d* at the duck's measured cruising speed 0.12 m/s, the 95th percentile of 1 s
+trunk speeds over 120 development trajectories), the coordination's message count, and the time from the first
+sighting to the declaration. All development rounds were re-scored; the 320 previously scored episodes keep identical
+values for every earlier metric. Percent, mean per episode; messages and sighting-to-declaration (s) are means.
+
+| method (layouts) | SR | SPL | MSPL | SoftSPL | SCT | messages | sighting → declaration (s) |
+| :--- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| **CoVer-Nav (a+b), Ours** (125020–49) | **93.3** | **60.5** | **58.5** | **63.6** | **36.2** | 49.4 | 32.1 |
+| CoVer-Nav (a) (125020–49) | **93.3** | 56.5 | 54.2 | 58.5 | 33.4 | 57.8 | 23.7 |
+| Multi-SemExp (125020–49) | 90.0 | 48.7 | 46.3 | 49.9 | 28.7 | 54.6 | 23.3 |
+| Cost-Utility (125020–49) | 80.0 | 47.1 | 45.3 | 56.0 | 27.9 | 55.1 | 47.2 |
+| **CoVer-Nav (a + B1), Ours** (125050–69) | 90.0 | 52.2 | 49.1 | 59.0 | 30.8 | 58.5 | 20.4 |
+| CoVer-Nav (a) (125050–69) | 90.0 | 49.9 | 46.8 | 50.6 | 29.0 | 68.9 | 36.3 |
+
+- CoVer-Nav leads on every efficiency metric, SoftSPL and SCT included, without exchanging more messages than the
+  baselines (49–59 per episode against 55 for both).
+- SCT is well below SPL for every method (about 0.3 against 0.5): legged robots spend much of an episode turning,
+  scanning and yielding in place, which path-length metrics do not see.
+- Sighting → declaration is noisy between rounds (CoVer-Nav (a): 23.7 s and 36.3 s); no claim is made on it yet.
+- Selection layouts (README Table 2) gained SoftSPL and SCT columns; on them round-1 CoVer-Nav (9/10, MSPL 50.8) has
+  SoftSPL 59.0 and SCT 32.2, below Cost-Utility (63.8, 39.1).

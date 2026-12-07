@@ -34,7 +34,10 @@ AMENDMENT-1.
 
 Per episode: team success (viewpoint rule; d* = shortest geodesic from any duck's start to the success region, episodes
 with d* < 1 m reported separately), team SPL (standard geodesic SPL of the duck whose declaration succeeded), MSPL
-(SR * d* / max(d*, max_j L_j)), DTG, makespan (simulation time to the declaration), time to first sighting,
+(SR * d* / max(d*, max_j L_j)), SoftSPL (habitat's progress-weighted SPL of the declaring duck, or of the duck with
+the most progress when nobody declared; 0 after a fall), SCT (Yokoyama et al. 2021: SR * C* / max(C*, makespan), C* =
+d* / 0.12 m/s, the duck's measured cruising speed), DTG, makespan (simulation time to the declaration), time to first
+sighting, time from first sighting to the declaration,
 exploration redundancy (overlap of visited 0.25 m cells), cooperation gain (K = 1 makespan / team makespan on the same
 layout), duck-duck and scene contact steps, messages, VLM calls, VLM queue time.
 

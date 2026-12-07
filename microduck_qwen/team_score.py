@@ -9,6 +9,12 @@
 - DTG of the declaring duck, makespan (simulation time to the declaration), first sighting (simulation time of the
   first explore that found the target colour), exploration redundancy (overlap of the ducks' visited 0.25 m cells),
   duck-duck and scene contact steps, VLM calls and queue time.
+- SoftSPL (habitat's SOFT_SPL): progress (1 - final DTG / start distance, floored at 0) times the path efficiency
+  d* / max(d*, path), of the declaring duck, or of the duck with the most progress when nobody declared; 0 after a fall.
+- SCT (Yokoyama et al. 2021, success weighted by completion time): SR * C* / max(C*, makespan), with C* = team d* /
+  V_REF_MPS, the time the team's shortest route takes at the duck's cruising speed.
+- Messages: what the team's coordination exchanged (positions, claims, hypotheses; Coordinator.messages).
+- Sighting-to-declaration time: makespan minus the first sighting (search vs. confirm-and-approach), successes only.
 
     python -m microduck_qwen.team_score RUN_DIR [...] --out scores.jsonl
 """
@@ -21,6 +27,10 @@ from pathlib import Path
 from .bench_score import OBJECTNAV_MIN_DSTAR_M, ScoringMap, load_states, path_length, score_episode
 
 REDUNDANCY_CELL_M = 0.25
+# Cruising speed of a MicroDuck for SCT's ideal completion time: the 95th percentile of 1 s trunk speeds over 120
+# development trajectories (dev rounds 3-6, ~137k windows; median 0.10 m/s). The navigator's commands (0.30-0.40) are
+# policy inputs, not speeds.
+V_REF_MPS = 0.12
 
 
 def visited_cells(rows):
@@ -72,15 +82,34 @@ def score_team(team_dir, scene):
         who = per[declaration["duck"]]
         team_spl = who["d_star_m"] / max(who["path_m"], who["d_star_m"]) if who.get("d_star_m") else 0.0
     mspl = team_d_star / max(team_d_star, max(lengths)) if success and team_d_star else 0.0
+    def soft(r):
+        d0, d1 = r.get("d_star_m"), r.get("viewpoint_dtg_m")
+        if not d0 or d1 is None:
+            return 0.0
+        return max(0.0, 1.0 - d1 / d0) * d0 / max(d0, r["path_m"])
+    if team.get("fell"):
+        soft_spl = 0.0
+    elif declaration is not None:
+        soft_spl = soft(per[declaration["duck"]])
+    else:
+        soft_spl = max((soft(r) for r in per), default=0.0)
+    ideal_s = team_d_star / V_REF_MPS if team_d_star else None
+    sct = ideal_s / max(ideal_s, makespan) if success and ideal_s and makespan else 0.0
     union = set().union(*cells) if cells else set()
     redundancy = (sum(len(c) for c in cells) - len(union)) / len(union) if union and ducks > 1 else 0.0
     sightings = [r["first_sighting_sim"] - r["start_sim"] for r in per if r["first_sighting_sim"] is not None]
+    first_sighting = min(sightings) if sightings else None
+    sighting_to_declare = (makespan - first_sighting if success and makespan is not None and first_sighting is not None
+                           else None)
     stats = team.get("collection_stats") or {}
     return {"ducks": ducks, "arm": team["arm"], "color": team["color"], "group": "objectnav" if objectnav else "short",
             "success": success, "team_spl": round(team_spl, 4), "mspl": round(mspl, 4),
+            "soft_spl": round(soft_spl, 4), "sct": round(sct, 4),
+            "messages": (team.get("coordination") or {}).get("messages"),
+            "sighting_to_declare_sim_s": None if sighting_to_declare is None else round(sighting_to_declare, 2),
             "dtg_m": None if dtg is None else round(dtg, 3), "d_star_m": team_d_star,
             "makespan_sim_s": None if makespan is None else round(makespan, 2),
-            "first_sighting_sim_s": round(min(sightings), 2) if sightings else None,
+            "first_sighting_sim_s": None if first_sighting is None else round(first_sighting, 2),
             "redundancy": round(redundancy, 4), "path_m": lengths, "max_path_m": max(lengths),
             "duck_duck_contact_steps": stats.get("duck_duck_contact_steps"),
             "scene_contact_steps": stats.get("steps_with_scene_contact"),
