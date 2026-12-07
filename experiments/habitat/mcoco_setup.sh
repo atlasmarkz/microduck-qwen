@@ -72,7 +72,8 @@ ck=/content/MCoCoNav/RedNet/model/rednet_semmap_mp3d_40.pth
 ls -la "$ck"
 
 cd /content/MCoCoNav
-mkdir -p data/datasets
+# MCoCoNav writes and reads img/legend.png (utils/visualization.py, agents/*.py); the folder is not in its repository
+mkdir -p data/datasets img
 ln -sfn /content/data/scene_datasets data/scene_datasets
 ln -sfn /content/data/datasets/objectnav/hm3d/v2 data/datasets/objectnav_hm3d_v2
 [ -s data/matterport_category_mappings.tsv ] || curl -sfL \
