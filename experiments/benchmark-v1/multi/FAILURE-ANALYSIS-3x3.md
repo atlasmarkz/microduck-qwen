@@ -191,3 +191,14 @@ What this shows, and what it does not:
 - **New failures:** 125040 (never sighted: every method but Cost-Utility fails); 125046 with (a+b): the sighting duck's
   approach stopped on "outside map or scene clearance too small", the hypothesis was reopened and handed to the
   teammate as a verify task, which did not reach it before its budget ended (582 contact steps).
+
+## 8. Development round 6: B1 on 20 new layouts (pre-registered, 2026-12-07)
+
+Question: does B1 (negative-evidence frontier value) help on layouts that played no part in its design? Runs on 20
+new development layouts from 125050, K = 2: CoVer-Nav (a) (`MICRODUCK_COVER_GAIN=0`) and CoVer-Nav (a + B1)
+(`MICRODUCK_COVER_GAIN=1`); B2 is off in both (it never freed a stuck duck in round 5). Pipeline
+`scripts/pipelines/multi-dev-cover6.sh`.
+
+**Decision rule, fixed before the run:** B1 stays in CoVer-Nav if, on these 20 layouts, (a + B1) has at least as
+many successes as (a) and a higher mean MSPL; otherwise B1 is dropped and CoVer-Nav (a) is frozen. Either way B2 is
+dropped. Results: to be added below this line, without changing the rule.
