@@ -154,3 +154,40 @@ What this shows, and what it does not:
 
 Next candidates (to agree before building): (b) shared negative evidence in frontier value, aimed at never-sighted
 episodes; diagnose where the remaining contacts happen; (c) K = 3 / 4 development runs.
+
+## 7. Development round 5: shared negative evidence and no early stop (K = 2, development seeds only, 2026-12-07)
+
+Diagnosis before building (the three never-sighted CoVer-Nav failures of rounds 3–4): on 125026 and 125038 one duck
+ended its search at 128 s / 171 s with "no reachable frontier left" while the team map still had 6–7 frontiers, and
+its teammate ran out of time alone; on 125037 the last two goals were next to the ball but both walks failed. The
+shared map already keeps ducks out of mapped space, so a frontier-length × (1 − ruled-out mass) value adds little here.
+Built (code b6def27, both switchable): **B1** frontier value = unseen floor (unknown cells in line of sight within
+1.8 m of up to 5 points along the frontier) minus what a teammate's current goal reveals, in metres (area / radius),
+replacing frontier length (`MICRODUCK_COVER_GAIN`); **B2** a duck with no reachable frontier waits 5 s, forgets its
+failed frontiers and looks again while the team map has frontiers, at most 3 times (`MICRODUCK_COVER_PERSIST`).
+Runs: CoVer-Nav (a+b) on 125020–39; new layouts 125040–49 with Cost-Utility, Multi-SemExp, CoVer-Nav (a) and (a+b)
+(`scripts/pipelines/multi-dev-cover5.sh`).
+
+| method | 125020–39 (round-3/4 layouts) SR / MSPL | 125040–49 (new) SR / MSPL | all 30: SR / MSPL / contact steps (layouts) / falls |
+| :--- | :-: | :-: | :-: |
+| **CoVer-Nav (a+b), Ours** | **20 / 0.639** | 8 / 0.475 | 28 / **0.585** / 2108 (7) / 0 |
+| CoVer-Nav (a) | 19 / 0.563 | **9** / 0.501 | 28 / 0.542 / 2381 (10) / 0 |
+| Multi-SemExp | 20 / 0.520 | 7 / 0.350 | 27 / 0.463 / 2126 (10) / 1 |
+| Cost-Utility | 16 / 0.426 | 8 / **0.505** | 24 / 0.453 / 1556 (9) / 0 |
+
+Paired MSPL differences of CoVer-Nav (a+b) over the 30 layouts (bootstrap 95 %): vs Multi-SemExp +0.121
+[+0.047, +0.201], better on 21/30; vs Cost-Utility +0.132 [+0.017, +0.247], 18/30; vs CoVer-Nav (a) +0.042
+[−0.019, +0.108], 17/30.
+
+What this shows, and what it does not:
+- **Both CoVer-Nav versions are ahead of both selected baselines on MSPL over 30 layouts, with intervals above 0 for
+  (a+b)**, and they have the most successes (28/30) and no falls.
+- **B1 is not established.** It helps on the 20 layouts the diagnosis was made on (+1 success, +0.076 MSPL) and
+  not on the 10 new ones (−1 success, −0.026); over 30 its interval includes 0. The gain on the old layouts may be
+  partly fitted to them.
+- **B2 does nothing useful.** It fired in 2 of 30 episodes (125025, declared anyway; 125040, the duck stayed stuck
+  after 3 waits and the team failed). Waiting does not free a duck that cannot plan: its blockage is not a teammate
+  in a doorway. In the smoke on 125026 the success came from B1's goals for the other duck, not from B2.
+- **New failures:** 125040 (never sighted: every method but Cost-Utility fails); 125046 with (a+b): the sighting duck's
+  approach stopped on "outside map or scene clearance too small", the hypothesis was reopened and handed to the
+  teammate as a verify task, which did not reach it before its budget ended (582 contact steps).
