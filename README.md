@@ -108,13 +108,15 @@ Standard embodied-navigation protocols replace the project's earlier metrics: su
   </tr>
 </table>
 
-**Table 3. Habitat benchmarks (HM3D v0.2)** — next stage, after the MuJoCo studies; HM3D access granted.
+**Table 3. Habitat benchmarks (HM3D v0.2)** — HM3D access granted; success within 0.2 m of a goal view point, as in the official multi-robot rows (at 0.1 m Co-NavGPT gives 41.1 / 19.0).
 
 | Benchmark | Task | Robots | SR (%) ↑ | SPL (%) ↑ | Status |
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | HM3D ObjectNav v2 (val) | ObjectNav | 1 | - | - | planned |
 | HM3D-OVON (val) | Open-vocabulary ObjectNav | 1 | - | - | planned |
-| Multi-robot ObjectNav on HM3D v0.2 [3, 5] | ObjectNav | 2 | - | - | planned |
+| Multi-robot ObjectNav on HM3D v0.2: Co-NavGPT [3], re-run with Qwen3-VL-4B (val, 1000 episodes) | ObjectNav | 2 | 65.8 | 31.3 | done; official GPT-3.5 row 66.1 / 33.1 |
+| Multi-robot ObjectNav on HM3D v0.2: MCoCoNav [5], re-run with Qwen3-VL-4B | ObjectNav | 2 | - | - | smoke test running (Kaggle) |
+| Multi-robot ObjectNav on HM3D v0.2: **CoVer-Nav (Ours)** | ObjectNav | 2 | - | - | planned |
 | HM3D-M3 (val) [8] | Multi-object, multi-modal goals | 2–4 | - | - | planned |
 
 The two subsections below report the project's earlier, non-standard metrics; they will be replaced by the benchmark-v1 results above.

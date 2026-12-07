@@ -88,14 +88,14 @@ perception") rests on the re-run rows.
 | Cost-Utility † | 0.625 / 0.323 | cited | - |
 | Random Sampling † | 0.636 / 0.336 | cited (Kaggle full val optional, only if quota is left over) | - |
 | Multi-SemExp † | 0.612 / 0.327 | cited | - |
-| Co-NavGPT | GPT-4o 0.666 / 0.368; GLM-4V re-run 0.598 / 0.316 | **re-run**, Qwen3-VL-4B, full val (Colab, nearly done: 0.655 at 0.2 m, 894/1000) | inside 0.60-0.67: this is the pipeline check that the Random run was for |
+| Co-NavGPT | GPT-4o 0.666 / 0.368; GLM-4V re-run 0.598 / 0.316 | **re-run**, Qwen3-VL-4B, full val (Colab, 1000/1000, 36 scenes): **0.658 ±0.029 / 0.313** [0.295, 0.333] at 0.2 m; 0.411 / 0.190 at 0.1 m | **passes**: SR inside 0.60-0.67, SPL as the GLM-4V re-run (0.316), below GPT-4o (0.368) |
 | MCoCoNav | GLM-4V-9B 0.716 / 0.387 | **re-run**, Qwen3-VL-4B (Kaggle; matched subset first, then full val) | reported with the VLM and detector differences |
 | DM3-Nav † | 0.746 / 0.382 | cited, with its detector difference noted | - |
 | **CoVer-Nav (ours)** | - | full val (Colab) | - |
 
 - **MCoCoNav's own success measure differs** (read in its code, 2026-12-07; to be confirmed on runs). Its log counts an
-  episode as a success when some robot has the goal class in its predicted map and in its ground-truth-semantics map
-  (`agent.Find_Goal and agent_GT.Find_Goal`), without STOP within 0.2 m of a goal view point, and its SPL uses the
+  episode by the first robot (by index) that has the goal class in its predicted map: a success if that robot's
+  ground-truth-semantics map has it too (`agent.Find_Goal and agent_GT.Find_Goal`), else a failure, without STOP within 0.2 m of a goal view point, and its SPL uses the
   straight-line distance between start and end (`get_spl`). Its 0.716 / 0.387 may therefore not be habitat's SUCCESS /
   SPL that the other rows use. Our MCoCoNav runs record both (`metrics` = habitat, `mcoconav_internal` = its own).
 - **MCoCoNav run settings** are its own (its task config: sliding off, depth 0.5-5 m; Co-NavGPT2's: sliding on,
@@ -104,7 +104,7 @@ perception") rests on the re-run rows.
 - **Tolerance.** With n = 1000 the 95% interval of SR is about ±0.03, so "agrees" means within ±0.03 SR and SPL.
 - **Success distance.** The two papers state different success distances (Co-NavGPT v3: 0.1 m; MCoCoNav: 0.2 m) but
   share the same baseline rows, and Co-NavGPT2's code uses 0.2 m. We log the stop distance, so every run reports both.
-  The Co-NavGPT (Qwen) re-run settles it: 0.655 at 0.2 m against 0.406 at 0.1 m (at 894/1000), so the official rows
+  The Co-NavGPT (Qwen) re-run settles it: 0.658 at 0.2 m against 0.411 at 0.1 m (1000/1000), so the official rows
   are at 0.2 m.
 - **Detector.** The detector stays the Co-NavGPT2 one for every method (MCoCoNav's paper used YOLOv10m + RedNet; noted).
 - If a baseline falls outside the tolerance, we stop and find the cause before running more methods.
