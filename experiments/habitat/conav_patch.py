@@ -47,6 +47,11 @@ PATCHES = {
         ("from utils import chat_utils\n", "from utils import chat_utils\nimport conav_hooks\n"),
         ("        observations = env.reset()\n",
          "        observations = env.reset()\n        conav_hooks.episode_start(env)\n"),
+        # resuming an interrupted run: episodes listed in CONAV_SKIP_DONE are reset past (counted, not run); placed after
+        # episode_start (which only seeds and indexes the goals) so the patch above stays a substring and both are idempotent
+        ("        conav_hooks.episode_start(env)\n",
+         "        conav_hooks.episode_start(env)\n"
+         "        if conav_hooks.skip_done(env):\n            count_episodes += 1\n            continue\n"),
         # CoVer-Nav (CONAV_PLANNER=cover) replaces the frontier assignment block and sets each robot's goal every step
         ("            if (agent[0].l_step % args.num_local_steps == args.num_local_steps - 1 or agent[0].l_step == 0)"
          " and not found_goal:\n",

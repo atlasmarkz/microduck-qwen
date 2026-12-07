@@ -12,12 +12,19 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 data=/content/data/datasets/objectnav/hm3d/v2/$split
 mkdir -p "$out"
 groups=$(python3 - "$data" "$P" "$@" <<'PY'
-import gzip, json, sys
+import gzip, json, os, sys
 from pathlib import Path
 data, P, wanted = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3:]
-counts = {f.name[:-8]: len(json.load(gzip.open(f))["episodes"]) for f in sorted((data / "content").glob("*.json.gz"))}
+# resuming (CONAV_SKIP_DONE, see conav_hooks.skip_done): only the episodes still missing are counted, and scenes with
+# none left are dropped, so the groups balance the remaining work
+skip = os.environ.get("CONAV_SKIP_DONE")
+done = {line.strip() for line in open(skip) if line.strip()} if skip else set()
+counts = {f.name[:-8]: sum(1 for e in json.load(gzip.open(f))["episodes"]
+                           if f"{os.path.basename(e['scene_id'])}/{e['episode_id']}" not in done)
+          for f in sorted((data / "content").glob("*.json.gz"))}
+counts = {s: n for s, n in counts.items() if n}
 if wanted:
-    counts = {s: counts[s] for s in wanted}
+    counts = {s: counts[s] for s in wanted if s in counts}
 bins = [[0, []] for _ in range(P)]
 for scene, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
     b = min(bins, key=lambda b: b[0]); b[0] += n; b[1].append(scene)

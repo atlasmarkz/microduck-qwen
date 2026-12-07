@@ -129,6 +129,25 @@ _gt = {"tree": None, "vp_y": None, "agents": {}}
 _RX = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]])
 
 
+_done = {}
+
+
+def skip_done(env):
+    """CONAV_SKIP_DONE=FILE (lines "scene.basis.glb/episode_id"): episodes already finished by an interrupted run are
+    skipped (reset only, no steps, no record), so a resumed run finishes exactly the missing ones. Behaviour on the
+    episodes that do run is unchanged."""
+    path = os.environ.get("CONAV_SKIP_DONE", "")
+    if not path:
+        return False
+    if "set" not in _done:
+        _done["set"] = {line.strip() for line in open(path) if line.strip()}
+    ep = env.current_episode
+    if f"{os.path.basename(ep.scene_id)}/{ep.episode_id}" in _done["set"]:
+        _state["start"] = time.time()
+        return True
+    return False
+
+
 def episode_start(env):
     global RNG
     from scipy.spatial import cKDTree
