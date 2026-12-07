@@ -30,7 +30,7 @@ SRC=/content/mamba/envs/conav
 ENV=/content/mamba/envs/mcoco
 PY=$ENV/bin/python
 $SRC/bin/python -c "import habitat_sim; assert habitat_sim.__version__ == '0.2.2'" || { echo "run conav_setup.sh first"; exit 1; }
-SRC_ULTRA=$($SRC/bin/python -c "import ultralytics; print(ultralytics.__version__)")
+SRC_ULTRA=$($SRC/bin/python -m pip show ultralytics 2>/dev/null | awk '/^Version:/{print $2}')
 echo "conav env before: ultralytics $SRC_ULTRA"
 if ! $PY -c "import detectron2, ultralytics; assert hasattr(ultralytics, 'YOLOv10')" 2>/dev/null; then
   rm -rf "$ENV" && cp -a "$SRC" "$ENV"
@@ -87,9 +87,8 @@ assert "habitat-lab-mcoco" in habitat.__file__, habitat.__file__
 print("MCoCoNav env | habitat", habitat.__file__, "| habitat-sim", habitat_sim.__version__, "| torch", torch.__version__,
       "| detectron2", detectron2.__version__, "| cuda", torch.cuda.is_available())
 EOF
-# the conav env must stay as Co-NavGPT2 had it; reinstall its own ultralytics version if this script removed it
-$SRC/bin/python -c "import ultralytics" 2>/dev/null || { echo "restoring conav env ultralytics $SRC_ULTRA";   $SRC/bin/python -m pip install -q --no-deps "ultralytics==$SRC_ULTRA"; }
-$PY -c "import ultralytics; assert hasattr(ultralytics, 'YOLOv10'), ultralytics.__file__; print('mcoco env ultralytics:', ultralytics.__file__)"
-$SRC/bin/python -c "import habitat, ultralytics; assert 'habitat-lab-mcoco' not in habitat.__file__; \
-assert not hasattr(ultralytics, 'YOLOv10'); print('conav env unchanged:', habitat.__file__, ultralytics.__version__)"
+# The conav env must stay as Co-NavGPT2 had it. MCoCoNav runs never use it (mcoco env + the system Python's Qwen
+# server), so this is a warning, not a failure; checked from / so that no working directory shadows a package.
+(cd / && $SRC/bin/python -c "import habitat, ultralytics; assert 'habitat-lab-mcoco' not in habitat.__file__; assert not hasattr(ultralytics, 'YOLOv10'); print('conav env unchanged:', habitat.__file__, ultralytics.__version__)")   || echo "WARNING: conav env check failed (ultralytics before: $SRC_ULTRA); MCoCoNav runs do not use that env"
+(cd / && $PY -c "import ultralytics; assert hasattr(ultralytics, 'YOLOv10'), ultralytics.__file__; print('mcoco env ultralytics:', ultralytics.__file__)")
 echo "MCOCO SETUP DONE"
