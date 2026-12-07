@@ -1,0 +1,311 @@
+<!doctype html>
+<!-- CoVer-Nav method figure (same infographic style as architecture_overview.html).
+     Render: bash tools/render_figure.sh assets/paper/cover_nav_architecture.html assets/paper/cover_nav_architecture.png 1085
+     Facts shown here are recorded in experiments/benchmark-v1/multi/FAILURE-ANALYSIS-3x3.md (sections 2, 5-8) and
+     microduck_qwen/coordination.py (CoVerNav).
+     Vector PDF for the paper: msedge --headless=new --print-to-pdf=assets/paper/cover_nav_architecture.pdf --no-pdf-header-footer
+     (page size from the @page rule below). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CoVer-Nav overview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=JetBrains+Mono:wght@500;700&display=block" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1f2933; --muted: #52606d;
+    --o1: #e8603c; --o2: #f59e5b; --oBg: #fff4ee; --oLine: #f3b49c;
+    --b1: #2f6fd1; --b2: #5ba3f2; --bBg: #eef5ff; --bLine: #9cc0ef;
+    --learn: #3b6fc4; --team: #0e8a8c; --teamBg: #e3f5f5; --rule: #6b7280; --geo: #2f8a4c; --sim: #c27613; --eval: #7b55b5;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #ffffff; }
+  body { width: 1600px; font-family: "Nunito", "Segoe UI", sans-serif; color: var(--ink); }
+  .fig { padding: 18px 20px 16px; display: flex; flex-direction: column; gap: 0; }
+  .emoji { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; font-weight: 400; }
+
+  /* ---------- band ---------- */
+  .band { border-radius: 22px; padding: 14px 16px 14px; position: relative; }
+  .band.online { background: var(--oBg); border: 2.5px solid var(--oLine); }
+  .band.offline { background: var(--bBg); border: 2.5px solid var(--bLine); }
+  .ribbon { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+  .ribbon .title { border-radius: 14px; padding: 7px 20px 7px 12px; color: #fff; display: flex; align-items: center; gap: 12px;
+                   box-shadow: 0 3px 0 rgba(0,0,0,.12); }
+  .online .ribbon .title { background: linear-gradient(90deg, var(--o1), var(--o2)); }
+  .offline .ribbon .title { background: linear-gradient(90deg, var(--b1), var(--b2)); }
+  .ribbon .logo { width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,.95); display: grid; place-items: center; font-size: 28px; }
+  .ribbon h1 { font-size: 27px; font-weight: 900; letter-spacing: .2px; line-height: 1.05; }
+  .ribbon h1 small { display: block; font-size: 14.5px; font-weight: 700; opacity: .95; letter-spacing: 0; margin-top: 2px; }
+  .goal { margin-left: auto; display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 14px; padding: 8px 14px;
+          font-size: 14.5px; font-weight: 700; max-width: 430px; line-height: 1.25; }
+  .online .goal { border: 2px solid var(--oLine); }
+  .offline .goal { border: 2px solid var(--bLine); }
+  .goal .emoji { font-size: 26px; }
+  .goal b { color: var(--o1); } .offline .goal b { color: var(--b1); }
+
+  /* ---------- stage cards ---------- */
+  .row { display: flex; align-items: stretch; gap: 0; }
+  .card { background: #fff; border-radius: 16px; border: 2.2px solid var(--c); display: flex; flex-direction: column; overflow: hidden;
+          box-shadow: 0 2px 0 rgba(0,0,0,.06); }
+  .card .head { background: var(--c); color: #fff; padding: 6px 10px; white-space: nowrap; display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 16.5px; }
+  .card .head .num { width: 24px; height: 24px; border-radius: 50%; background: #fff; color: var(--c); display: grid; place-items: center; font-size: 14px; flex: none; }
+  .card .head .kind { margin-left: auto; font-size: 11.5px; font-weight: 800; background: rgba(255,255,255,.25); border-radius: 8px; padding: 2px 7px; }
+  .card .body { padding: 9px 10px 10px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
+  .item { display: flex; gap: 8px; align-items: flex-start; font-size: 13.4px; line-height: 1.25; font-weight: 600; color: var(--muted); }
+  .item .emoji { font-size: 20px; line-height: 1; flex: none; width: 24px; text-align: center; }
+  .item b { color: var(--ink); font-weight: 800; display: block; font-size: 13.8px; }
+  .item.opt { border: 1.8px dashed #9aa5b1; border-radius: 10px; padding: 5px 6px; }
+  .tag { display: inline-block; font-size: 10.5px; font-weight: 800; border-radius: 6px; padding: 0 5px; margin-left: 3px; vertical-align: 1px;
+         background: #eef0f3; color: #52606d; }
+  .arrow { width: 30px; flex: none; display: grid; place-items: center; }
+  .arrow svg { width: 26px; height: 26px; }
+  .pill-set { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pill { font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 7px; background: #e5eefb; color: #2b4f8f; }
+  .code { font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 500; background: #1f2937; color: #e5e7eb; border-radius: 10px;
+          padding: 7px 9px; line-height: 1.35; }
+  .code .k { color: #93c5fd; } .code .s { color: #fcd34d; }
+  .mini { display: flex; justify-content: center; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+  /* ---------- loop bars and connectors ---------- */
+  .loopbar { margin-top: 11px; border: 2.2px dashed var(--o1); border-radius: 14px; background: #fff; padding: 7px 14px; display: flex;
+             align-items: center; gap: 12px; font-size: 14.5px; font-weight: 700; }
+  .offline .loopbar { border-color: var(--b1); }
+  .loopbar .emoji { font-size: 22px; }
+  .loopbar b { color: var(--o1); } .offline .loopbar b { color: var(--b1); }
+  .connect { display: flex; justify-content: center; gap: 70px; padding: 6px 0; font-size: 14.5px; font-weight: 800; }
+  .connect span { display: flex; align-items: center; gap: 6px; background: #fff; border: 2px solid #cbd2d9; border-radius: 12px; padding: 3px 12px; }
+  .connect .up { color: var(--learn); border-color: #a9c3ea; }
+  .connect .down { color: var(--o1); border-color: var(--oLine); }
+
+  .verdicts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .verdict { border-radius: 10px; padding: 5px 7px; font-size: 12px; font-weight: 700; line-height: 1.25; color: var(--muted); }
+  .verdict b { display: block; font-size: 13px; font-weight: 900; }
+  .verdict.keep { background: #e7f6ec; border: 1.8px solid #8fd1a5; } .verdict.keep b { color: #1f7a3e; }
+  .verdict.drop { background: #fdeceb; border: 1.8px solid #f1a9a3; } .verdict.drop b { color: #b4352b; }
+
+  .legend { display: flex; gap: 18px; justify-content: center; margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--muted); }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .legend i { width: 16px; height: 16px; border-radius: 5px; display: inline-block; }
+</style>
+<style>
+  .board { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11.6px; font-weight: 700; color: var(--muted);
+           border: 1.6px solid #9fd6d6; border-radius: 9px; overflow: hidden; }
+  .board th { background: var(--teamBg); color: var(--team); font-weight: 900; text-align: left; padding: 2px 5px; font-size: 11px; }
+  .board td { padding: 2px 5px; border-top: 1px solid #d6eeee; }
+  .st { font-family: "JetBrains Mono", monospace; font-size: 10.5px; font-weight: 700; border-radius: 6px; padding: 0 5px; }
+  .st.own { background: #dcfce7; color: #166534; } .st.asg { background: #dbeafe; color: #1e40af; }
+  .st.open { background: #fef3c7; color: #92400e; } .st.rej { background: #fee2e2; color: #991b1b; }
+  .r1 { color: #e8603c; font-weight: 900; } .r2 { color: #0e8a8c; font-weight: 900; }
+  .formula { font-family: "JetBrains Mono", monospace; font-size: 11.2px; font-weight: 700; background: #f3f4f6; border: 1.5px solid #d1d5db;
+             border-radius: 9px; padding: 5px 7px; line-height: 1.4; color: #1f2933; }
+  .formula .g { color: #0e8a8c; } .formula .c { color: #b4441f; } .formula .s { color: #6b21a8; }
+  .fail { font-size: 12.4px; font-weight: 700; color: #7f1d1d; background: #fff1f0; border: 1.6px solid #f5b5ae; border-radius: 9px; padding: 4px 7px; line-height: 1.25; }
+  .fail b { color: #b42318; font-weight: 900; display: block; font-size: 13px; }
+  .fix { font-size: 12.4px; font-weight: 700; color: var(--muted); line-height: 1.25; }
+  .fix b { color: var(--ink); font-weight: 900; }
+  .ev { font-size: 11.8px; font-weight: 700; border-radius: 9px; padding: 4px 7px; line-height: 1.25; }
+  .ev.keep { background: #e7f6ec; border: 1.6px solid #8fd1a5; color: #1f5132; }
+  .ev.note { background: #f3f4f6; border: 1.6px solid #d1d5db; color: #374151; }
+  .ev.drop { background: #fdeceb; border: 1.6px solid #f1a9a3; color: #7f1d1d; }
+  .down-arrow { text-align: center; font-size: 15px; line-height: 1; color: #9aa5b1; font-weight: 900; }
+  @page { size: 1600px 1085px; margin: 0; }
+</style>
+</head>
+<body>
+<div class="fig">
+
+<!-- =================================================================== ONLINE TEAM LOOP -->
+<section class="band online">
+  <div class="ribbon">
+    <div class="title"><div class="logo emoji">🦆</div>
+      <h1>CoVer-Nav: Online Team Loop<small>K legged robots share one map and one hypothesis board; the team decides who verifies, who approaches, who explores</small></h1></div>
+    <div class="goal"><span class="emoji">🎯</span><div><b>Goal:</b> find a goal object in an unseen multi-room house with a team of K robots, each running the same small open VLM</div></div>
+  </div>
+
+  <div class="row">
+    <!-- 1 observe -->
+    <div class="card" style="--c:#8a6bd1; width:186px">
+      <div class="head"><span class="num">1</span>Observe<span class="kind">input</span></div>
+      <div class="body">
+        <div class="item"><span class="emoji">💬</span><div><b>Instruction</b>“Find the red ball in another room.”</div></div>
+        <div class="item"><span class="emoji">📷</span><div><b>Per robot</b>onboard RGB-D frame and pose</div></div>
+        <div class="item"><span class="emoji">📡</span><div><b>From teammates</b>positions, current goals, sightings</div></div>
+      </div>
+    </div>
+    <div class="arrow"><svg viewBox="0 0 24 24"><path d="M3 12h14M12 5l7 7-7 7" fill="none" stroke="#e8603c" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+    <!-- 2 shared map -->
+    <div class="card" style="--c:var(--geo); width:232px">
+      <div class="head"><span class="num">2</span>Shared map<span class="kind">geometric</span></div>
+      <div class="body">
+        <div class="item"><span class="emoji">🗺️</span><div><b>One team occupancy map</b>built from every robot's depth</div></div>
+        <div class="mini">
+          <svg width="204" height="92" viewBox="0 0 214 96">
+            <defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#e5e7eb"/><line x1="0" y1="0" x2="0" y2="6" stroke="#cbd5e1" stroke-width="3"/></pattern></defs>
+            <rect x="1" y="1" width="212" height="94" rx="7" fill="url(#hatch)" stroke="#9fcfae" stroke-width="1.5"/>
+            <path d="M5 5 H140 V60 H96 V91 H5 Z" fill="#d6ecdb"/>
+            <g fill="#334155"><rect x="70" y="5" width="5" height="22"/><rect x="70" y="42" width="5" height="49"/><rect x="5" y="46" width="22" height="5"/><rect x="42" y="46" width="28" height="5"/></g>
+            <g fill="#2563eb"><circle cx="143" cy="18" r="3"/><circle cx="143" cy="30" r="3"/><circle cx="143" cy="42" r="3"/><circle cx="108" cy="63" r="3"/><circle cx="120" cy="63" r="3"/></g>
+            <circle cx="30" cy="25" r="7" fill="#e8603c" stroke="#fff" stroke-width="1.6"/><text x="30" y="28.5" font-size="8.5" font-weight="900" fill="#fff" text-anchor="middle" font-family="Nunito">R1</text>
+            <circle cx="105" cy="38" r="7" fill="#0e8a8c" stroke="#fff" stroke-width="1.6"/><text x="105" y="41.5" font-size="8.5" font-weight="900" fill="#fff" text-anchor="middle" font-family="Nunito">R2</text>
+            <path d="M48 75 l3.2 6.6 7.2 .9 -5.3 5 1.4 7.1 -6.5 -3.5 -6.5 3.5 1.4 -7.1 -5.3 -5 7.2 -.9z" fill="#facc15" stroke="#a16207" stroke-width="1"/>
+            <text x="26" y="88" font-size="10" font-weight="900" fill="#0e8a8c" text-anchor="middle" font-family="Nunito">h1</text>
+            <text x="178" y="52" font-size="10.5" font-weight="800" fill="#64748b" text-anchor="middle" font-family="Nunito">unseen</text>
+            <text x="178" y="64" font-size="10.5" font-weight="800" fill="#2563eb" text-anchor="middle" font-family="Nunito">frontiers</text>
+          </svg>
+        </div>
+        <div class="item"><span class="emoji">🔍</span><div><b>Sighting proposer</b>full or partial view of the goal, with its map position</div></div>
+      </div>
+    </div>
+    <div class="arrow"><svg viewBox="0 0 24 24"><path d="M3 12h14M12 5l7 7-7 7" fill="none" stroke="#e8603c" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+    <!-- 3 board -->
+    <div class="card" style="--c:var(--team); width:262px; border-width:3px; box-shadow:0 0 0 4px #c9eded">
+      <div class="head"><span class="num">3</span>Hypothesis board<span class="kind">shared</span></div>
+      <div class="body">
+        <div class="item"><span class="emoji">📌</span><div><b>Every sighting is a team hypothesis</b>merged within 0.5&nbsp;m, owned by the robot that saw it</div></div>
+        <table class="board">
+          <tr><th>hyp.</th><th>view</th><th>robot</th><th>status</th></tr>
+          <tr><td>h1</td><td>partial</td><td><span class="r1">R1</span>&nbsp;→&nbsp;<span class="r2">R2</span></td><td><span class="st open">open</span> → <span class="st asg">verify</span></td></tr>
+          <tr><td>h2</td><td>full</td><td><span class="r2">R2</span></td><td><span class="st own">owned</span></td></tr>
+          <tr><td>h3</td><td>partial</td><td>–</td><td><span class="st rej">rejected</span></td></tr>
+        </table>
+        <div class="item"><span class="emoji">♻️</span><div><b>Cooperative recovery</b>owner ends without declaring → hypothesis reopens → nearest active teammate goes to verify it</div></div>
+      </div>
+    </div>
+    <div class="arrow"><svg viewBox="0 0 24 24"><path d="M3 12h14M12 5l7 7-7 7" fill="none" stroke="#e8603c" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+    <!-- 4 verify -->
+    <div class="card" style="--c:var(--learn); width:238px">
+      <div class="head"><span class="num">4</span>Calibrated check<span class="kind">learned</span></div>
+      <div class="body">
+        <div class="item"><span class="emoji">❄️</span><div><b style="white-space:nowrap">Qwen3-VL-4B</b>frozen, 4-bit; the robots' own VLM</div></div>
+        <div class="code">“Is there a <span class="s">red ball</span><br>&nbsp;in this image?<br>&nbsp;Answer Yes or No.”<br><span class="k">s</span> = log P(Yes) − log P(No)</div>
+        <div class="item"><span class="emoji">✋</span><div><b>Reject below −4</b>(P(Yes) &lt; 1.8%) before a teammate is sent; partial views only, no free text</div></div>
+      </div>
+    </div>
+    <div class="arrow"><svg viewBox="0 0 24 24"><path d="M3 12h14M12 5l7 7-7 7" fill="none" stroke="#e8603c" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+    <!-- 5 allocation -->
+    <div class="card" style="--c:var(--rule); width:262px">
+      <div class="head"><span class="num">5</span>Team allocation<span class="kind">rule-based</span></div>
+      <div class="body">
+        <div class="item"><span class="emoji">🎯</span><div><b>Approach</b>a sighted goal, unless an active teammate already owns or verifies it (one approacher per hypothesis)</div></div>
+        <div class="item"><span class="emoji">🔎</span><div><b>Verify</b>an open hypothesis, if this robot is the nearest</div></div>
+        <div class="item"><span class="emoji">🧭</span><div><b>Explore</b>the frontier f with the best score</div></div>
+        <div class="formula"><span class="g">|U(f) \ U(teammate goals)|</span><br>&nbsp;− <span class="c">β·travel(f)</span> − <span class="s">w·crowd(f)</span></div>
+        <div class="item" style="font-size:12px"><span class="emoji">👀</span><div>U = unseen floor in line of sight within 1.8&nbsp;m: <b style="display:inline">shared negative evidence</b></div></div>
+      </div>
+    </div>
+    <div class="arrow"><svg viewBox="0 0 24 24"><path d="M3 12h14M12 5l7 7-7 7" fill="none" stroke="#e8603c" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+    <!-- 6 act -->
+    <div class="card" style="--c:var(--sim); flex:1">
+      <div class="head"><span class="num">6</span>Act<span class="kind">simulation</span></div>
+      <div class="body">
+        <div class="mini">
+          <svg width="150" height="100" viewBox="0 0 150 100">
+            <rect x="2" y="2" width="146" height="96" rx="6" fill="#fff8ec" stroke="#8b6b3f" stroke-width="3"/>
+            <path d="M50 2 V20 M50 36 V64 M50 80 V98 M100 2 V30 M100 46 V98 M2 34 H14 M30 34 H70 M86 34 H148 M2 66 H40 M56 66 H120 M136 66 H148" stroke="#8b6b3f" stroke-width="3" fill="none"/>
+            <circle cx="126" cy="84" r="6" fill="#ef4444"/>
+            <text x="76" y="58" font-size="20" text-anchor="middle" font-family="Segoe UI Emoji">🦆</text>
+            <text x="22" y="26" font-size="20" text-anchor="middle" font-family="Segoe UI Emoji">🦆</text>
+          </svg>
+        </div>
+        <div class="item"><span class="emoji">🌐</span><div><b>MuJoCo legged team</b>3×3-room houses; contacts and falls are real</div></div>
+        <div class="item"><span class="emoji">❄️</span><div><b>Official gait</b>frozen RL policy, 50&nbsp;Hz; guarded navigator</div></div>
+        <div class="item"><span class="emoji">🏁</span><div><b>First stop declares</b>for the whole team</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="loopbar"><span class="emoji">🔁</span>
+    <div><b>After every skill</b> each robot publishes its pose, goal and sightings to the shared map and board (steps 2–3); the episode ends at the first declaration, and a robot that ends early leaves its hypotheses to the team instead of losing them.</div>
+  </div>
+</section>
+
+<div class="connect">
+  <span class="up"><span class="emoji">⬆️</span> one component at a time, behind an on/off switch</span>
+  <span class="down"><span class="emoji">⬇️</span> team failures on development layouts</span>
+</div>
+
+<!-- =================================================================== DESIGN -->
+<section class="band offline">
+  <div class="ribbon">
+    <div class="title"><div class="logo emoji">🔬</div>
+      <h1>Failure-Driven Design<small>Each component answers a team failure seen on development layouts; it stays only if a pre-registered paired test agrees</small></h1></div>
+    <div class="goal"><span class="emoji">⚖️</span><div><b>Goal:</b> beat existing multi-robot methods with the same VLM and perception, judged on held-out layouts</div></div>
+  </div>
+
+  <div class="row">
+    <div class="card" style="--c:var(--team); width:286px">
+      <div class="head"><span class="num">A</span>Lost sightings<span class="kind">→ steps 3, 5</span></div>
+      <div class="body">
+        <div class="fail"><b>Sighted, never declared</b>6 of 24 team failures: the robot that saw the goal stopped on a guard; its teammate never learned of it</div>
+        <div class="down-arrow">▼</div>
+        <div class="fix"><b>Hypothesis board + cooperative recovery:</b> the sighting outlives the robot that made it</div>
+      </div>
+    </div>
+    <div class="arrow"></div>
+
+    <div class="card" style="--c:var(--rule); width:286px">
+      <div class="head"><span class="num">B</span>Physical interference<span class="kind">→ step 5</span></div>
+      <div class="body">
+        <div class="fail"><b>Robots converge and collide</b>both robots approached one ball: hundreds of contact steps, one fall</div>
+        <div class="down-arrow">▼</div>
+        <div class="fix"><b>One approacher per hypothesis + spacing</b></div>
+        <div class="ev keep">✓ adopted: the fall became a success; contact steps 380 / 293 → 0 on the affected layouts</div>
+      </div>
+    </div>
+    <div class="arrow"></div>
+
+    <div class="card" style="--c:var(--geo); width:286px">
+      <div class="head"><span class="num">C</span>Wasted search<span class="kind">→ step 5</span></div>
+      <div class="body">
+        <div class="fail"><b>Never sighted</b>17 of 24 team failures: the budget runs out before anyone sees the goal</div>
+        <div class="down-arrow">▼</div>
+        <div class="fix"><b>Shared negative evidence:</b> value a frontier by the unseen floor no teammate will cover</div>
+        <div class="ev keep">✓ kept by the pre-registered rule: 18/20 vs 18/20, MSPL .491 vs .468, contacts −45%</div>
+      </div>
+    </div>
+    <div class="arrow"></div>
+
+    <div class="card" style="--c:var(--learn); width:252px">
+      <div class="head"><span class="num">D</span>False sightings<span class="kind">→ step 4</span></div>
+      <div class="body">
+        <div class="fail"><b>Wrong or occluded views</b>send a teammate on a wasted trip (HM3D: 156 “detection traps” reported by MCoCoNav)</div>
+        <div class="down-arrow">▼</div>
+        <div class="fix"><b>Calibrated yes/no check</b> on partial views, read from token probabilities</div>
+      </div>
+    </div>
+    <div class="arrow"></div>
+
+    <div class="card" style="--c:var(--eval); flex:1">
+      <div class="head"><span class="num">E</span>Gate<span class="kind">evaluation</span></div>
+      <div class="body">
+        <div class="item"><span class="emoji">📋</span><div><b>Rule fixed before the run</b>new layouts, paired bootstrap</div></div>
+        <div class="ev drop">✗ rejected: “no early stop” waited for a blocked robot but never freed one</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="loopbar"><span class="emoji">🧪</span>
+    <div><b>Held-out evaluation</b> of the frozen method: 32 unseen MuJoCo houses with K = 2 / 3 / 4 (SR · SPL · MSPL · SoftSPL · SCT · contacts · falls), and HM3D v0.2 val against Co-NavGPT and MCoCoNav with the same Qwen3-VL-4B.</div>
+  </div>
+</section>
+
+<div class="legend">
+  <span><i style="background:var(--learn)"></i>learned</span>
+  <span><i style="background:var(--rule)"></i>rule-based</span>
+  <span><i style="background:var(--geo)"></i>geometric</span>
+  <span><i style="background:var(--team)"></i>shared team state</span>
+  <span><i style="background:var(--sim)"></i>simulation</span>
+  <span><i style="background:var(--eval)"></i>evaluation</span>
+  <span><span class="emoji">❄️</span>frozen</span>
+  <span><span class="emoji">📡</span>exchanged between robots</span>
+</div>
+
+</div>
+</body>
+</html>
