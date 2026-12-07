@@ -99,6 +99,10 @@ class Coordinator:
         """Whether this duck may stop exploring and approach the ball it has just seen. Base arms: always."""
         return True
 
+    def keep_searching(self, duck, mapper):
+        """Whether a duck with no reachable frontier keeps searching instead of ending its episode. Base arms: never."""
+        return False
+
     # ---- what the team tells a duck ----------------------------------------------------------------------------
     def peer_points(self, duck):
         if not self.shares_positions:
@@ -529,6 +533,13 @@ class CoVerNav(CostUtility):
        that keeps a duck's next frontier away from its teammates' current positions (fewer duck-duck contacts).
     5. One approacher per hypothesis: a duck that sights a ball a teammate already owns or verifies does not approach
        it, and that ball counts as the teammate's space in the spacing term (may_approach).
+    6. Shared negative evidence in frontier value (development round 5, FAILURE-ANALYSIS-3x3.md section 7): a
+       frontier is worth the unseen floor it can still reveal (unknown cells within GAIN_R_M in line of sight of points
+       along it),
+       minus what a teammate's current goal will reveal anyway, instead of its length (MICRODUCK_COVER_GAIN=0: off).
+    7. No early stop: a duck with no reachable frontier keeps searching while the team map still has frontiers (a
+       teammate in a doorway blocks planning; one duck used to end at ~150 s and leave the rest of the search to its
+       teammate), up to PERSIST_MAX times per episode (keep_searching; MICRODUCK_COVER_PERSIST=0: off).
     """
 
     name = "cover_nav"
@@ -539,13 +550,18 @@ class CoVerNav(CostUtility):
     # metres of frontier (development ablation: 0 = Cost-Utility exploration + the hypothesis board and recovery)
     REJECT_LOGODDS = -4.0   # partial sighting dropped when log P(Yes) - log P(No) is below this (P(Yes) < 0.018)
     YIELD = __import__("os").environ.get("MICRODUCK_COVER_YIELD", "1") != "0"   # one approacher per hypothesis
+    GAIN = __import__("os").environ.get("MICRODUCK_COVER_GAIN", "1") != "0"     # negative-evidence frontier value
+    GAIN_R_M = 1.8          # half a room: the unseen floor a frontier can reveal is counted within this radius
+    PERSIST = __import__("os").environ.get("MICRODUCK_COVER_PERSIST", "1") != "0"  # no early stop
+    PERSIST_MAX = 3
 
     def __init__(self, ducks, seed=0, **kwargs):
         super().__init__(ducks, seed, **kwargs)
         self.board = []          # hypotheses: {id, xy, kind, owner, status, by, assigned_to, logodds}
         self.active = set(range(ducks))
         self.frames = {}
-        self.stats = {"hypotheses": 0, "reopened": 0, "assigned": 0, "rejected": 0, "yielded": 0}
+        self.stats = {"hypotheses": 0, "reopened": 0, "assigned": 0, "rejected": 0, "yielded": 0, "persisted": 0}
+        self.persisted = {}
 
     def observe(self, duck, frame, colour):
         with self.lock:
@@ -653,19 +669,44 @@ class CoVerNav(CostUtility):
                         return False
         return True
 
+    def keep_searching(self, duck, mapper):
+        if not self.PERSIST:
+            return False
+        with self.lock:
+            done = self.persisted.get(duck, 0)
+            if done >= self.PERSIST_MAX or duck not in self.active or not frontier_clusters(mapper):
+                return False
+            self.persisted[duck] = done + 1
+            self.stats["persisted"] += 1
+            self.log.append({"duck": duck, "persist": done + 1})
+        return True
+
     def frontier_targets(self, duck, position, mapper, avoid, inflate_m):
         field = geodesic_field(mapper, position, inflate_m)
         best = None
         with self.lock:
             others = [g for d, g in self.claims.items() if d != duck]
+            goals = [g for d, g in self.claims.items() if d != duck and d in self.active]
             mates = [p for d, p in self.positions.items() if d != duck and d in self.active]
             if self.YIELD:   # a ball a teammate is approaching counts as that teammate's space too
                 mates += [h["xy"] for h in self.board if self._taken_by(duck, h) is not None]
+        covered = set().union(*(unseen_cells(mapper, g, self.GAIN_R_M) for g in goals)) if self.GAIN else set()
         for centroid, size, cells in reachable_clusters(mapper, field, avoid):
             cost = min(field[c] for c in cells)
-            discount = max((max(0.0, 1.0 - distance(centroid, g) / self.DISCOUNT_RADIUS_M) for g in others), default=0.0)
             crowd = max((max(0.0, 1.0 - distance(centroid, p) / self.SPACING_M) for p in mates), default=0.0)
-            score = size * (1.0 - discount) - self.BETA * cost - self.SPACING_WEIGHT * crowd
+            if self.GAIN:
+                # unseen floor this frontier can reveal (from up to 5 points along it) that no teammate's goal
+                # reveals, in metres of frontier (area / radius: a fully unseen band behind a frontier of length L
+                # gives L), so that BETA keeps Cost-Utility's information-per-travel trade-off
+                points = sorted(cells.values())
+                points = [points[k * (len(points) - 1) // 4] for k in range(5)] if len(points) > 5 else points
+                unseen = set().union(*(unseen_cells(mapper, xy, self.GAIN_R_M) for xy in points))
+                gain = len(unseen - covered) * mapper.cell ** 2 / self.GAIN_R_M
+            else:
+                discount = max((max(0.0, 1.0 - distance(centroid, g) / self.DISCOUNT_RADIUS_M) for g in others),
+                               default=0.0)
+                gain = size * (1.0 - discount)
+            score = gain - self.BETA * cost - self.SPACING_WEIGHT * crowd
             if best is None or score > best[0]:
                 best = (score, cells)
         return best[1] if best else {}
@@ -775,6 +816,31 @@ def reachable_clusters(mapper, field, avoid, min_distance=0.4, avoid_radius=0.6)
         if keep:
             out.append((centroid, size, keep))
     return out
+
+
+def unseen_cells(mapper, xy, radius_m):
+    """Flat indices of UNKNOWN cells within radius_m of xy that a straight line from xy reaches without crossing a
+    known obstacle: the unseen floor a look from there could reveal (walls already mapped hide what lies behind)."""
+    import numpy as np
+
+    from .mapping import OCCUPIED, UNKNOWN
+
+    k = int(math.ceil(radius_m / mapper.cell))
+    ci, cj = (int(v) for v in mapper.index(xy[0], xy[1]))
+    i0, i1 = max(ci - k, 0), min(ci + k + 1, mapper.n)
+    j0, j1 = max(cj - k, 0), min(cj + k + 1, mapper.n)
+    if i0 >= i1 or j0 >= j1:
+        return set()
+    ii, jj = np.mgrid[i0:i1, j0:j1]
+    keep = (mapper.grid[i0:i1, j0:j1] == UNKNOWN) & ((ii - ci) ** 2 + (jj - cj) ** 2 <= k * k)
+    ii, jj = ii[keep], jj[keep]
+    if not len(ii):
+        return set()
+    t = np.linspace(0.0, 1.0, 2 * k, endpoint=False)[:, None]   # half a cell apart along the longest line
+    si = np.rint(ci + t * (ii - ci)[None, :]).astype(int)
+    sj = np.rint(cj + t * (jj - cj)[None, :]).astype(int)
+    visible = ~(mapper.grid[si, sj] == OCCUPIED).any(axis=0)
+    return set((ii[visible] * mapper.n + jj[visible]).tolist())
 
 
 def frontier_clusters(mapper):

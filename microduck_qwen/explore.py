@@ -55,6 +55,7 @@ NARROW_PAD_M = 0.01
 # backs away from the perceived map before each plan and after each failed walk.
 MAP_ESCAPE = os.environ.get("MICRODUCK_MAP_ESCAPE", "0") != "0"
 
+PERSIST_WAIT_S = 5.0  # wait before a duck the team keeps searching looks again (coordination.keep_searching)
 FRONTIER_TRIES = 2  # a frontier that failed this many walks is never chosen again, however far the tiers are relaxed
 
 
@@ -351,6 +352,18 @@ class Explorer:
         self._walk(path, inflate, index, record, tag="v")
         return True
 
+    def persist(self):
+        """Nothing is reachable for this duck right now. Multi-duck arms may keep it searching (CoVer-Nav: the team map
+        still has frontiers, and a teammate standing in a doorway blocks planning for a while): wait, forget this
+        duck's failed frontiers, and look again. Single-agent runs and the other arms end the search as before."""
+        if self.team is None or not self.team.keep_searching(self.duck, self.mapper):
+            return False
+        self.iterations.append({"persist": True, "wait_s": PERSIST_WAIT_S})
+        self.avoid.clear()
+        self.failed_walks.clear()
+        time.sleep(PERSIST_WAIT_S)
+        return True
+
     def finish(self, started):
         self.executor.robot.stop()
         np.save(self.output.with_suffix(".map.npy"), self.mapper.grid)
@@ -377,6 +390,9 @@ def run_explore(executor, action, output):
             if explorer.step(index) is None:
                 if recoveries < MAX_RECOVERIES and explorer.recover(index):
                     recoveries += 1
+                    seen = explorer.scan(color)
+                    continue
+                if explorer.persist():
                     seen = explorer.scan(color)
                     continue
                 result["stopped"] = "no reachable frontier left"
