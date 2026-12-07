@@ -80,7 +80,9 @@ def make_job(a, platform, out_root):
 def token_dataset():
     """KAGGLE_TOKEN_DATASET=<slug>: the user's own private dataset with token.env (the Matterport token), attached to
     run jobs; Kaggle Secrets do not answer in API-pushed versions. Only the slug is known here, never the contents."""
-    slug = os.environ.get("KAGGLE_TOKEN_DATASET", "")
+    slug = os.environ.get("KAGGLE_TOKEN_DATASET", "").strip()
+    if "/" in slug:                  # "owner/name" given: use as is (a bare name is taken as the user's own)
+        return [slug]
     return [f"{username()}/{slug}"] if slug else []
 
 
@@ -90,6 +92,9 @@ def push(a):
     status = kaggle("kernels", "status", f"{username()}/conav-{a.worker}", check=False)
     if not a.force and re.search(r"QUEUED|RUNNING", status):
         raise SystemExit(f"worker {a.worker} is busy ({status.strip()[-60:]}): wait, cancel it on kaggle.com, or --force")
+    if a.mode == "run" and not token_dataset():
+        raise SystemExit("run jobs need KAGGLE_TOKEN_DATASET (the private dataset with token.env): Kaggle Secrets do not "
+                         "answer in API-pushed versions")
     job = make_job(a, "kaggle", "/kaggle/working")
     source = job_source(job)
     slug = f"conav-{a.worker}"
