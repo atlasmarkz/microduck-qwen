@@ -113,3 +113,44 @@ Next design candidates (to agree before building): (a) one approacher per hypoth
 hypothesis already owned by a teammate keeps its distance or explores instead of approaching it, which targets
 the convergence fall and the contacts; (b) shared negative evidence in frontier value (part 3 of section 4), the
 only part aimed at the never-sighted failures; (c) K = 3 / 4 development runs, where both matter more.
+
+## 6. Development round 4: one approacher per hypothesis (K = 2, development seeds only, 2026-12-07)
+
+Implemented candidate (a) of section 5 (`CoVerNav.may_approach`, `MICRODUCK_COVER_YIELD`, default on): a duck that
+sights a ball within `SAME_M` of a hypothesis owned by or assigned to another active duck does not approach it and
+keeps exploring; the owned hypothesis also counts as a teammate position in the frontier crowd term. Runs: CoVer-Nav
+with the rule on the round-3 layouts 125020–29 (`dev3-3x3/cover_nav-yield-k2`), and 10 new layouts 125030–39
+(`runs/multi-dev/dev4-3x3`): Cost-Utility, Multi-SemExp, CoVer-Nav, CoVer-Nav without the rule (`YIELD=0`).
+Pipeline `scripts/pipelines/multi-dev-cover4.sh` (code 9d7aae6).
+
+Rounds 3 + 4, the same 20 layouts for every row:
+
+| method | SR | MSPL | duck-duck contact steps (layouts with contact) | falls |
+| :--- | :-: | :-: | :-: | :-: |
+| **CoVer-Nav (Ours, with the rule)** | 19/20 | **0.563** | 1241 (5) | 0 |
+| CoVer-Nav without the rule | 17/20 | 0.446 | 1783 (6) | 1 |
+| Multi-SemExp | **20/20** | 0.520 | 1596 (8) | 0 |
+| Cost-Utility | 16/20 | 0.426 | 807 (4) | 0 |
+
+Per round (SR / MSPL): CoVer-Nav 9 / 0.597 and 10 / 0.529; without the rule 9 / 0.490 and 8 / 0.402; Multi-SemExp
+10 / 0.549 and 10 / 0.491; Cost-Utility 8 / 0.462 and 8 / 0.391.
+
+Paired MSPL differences of CoVer-Nav (bootstrap 95 % interval over the 20 layouts): vs Multi-SemExp +0.043
+[-0.06, +0.14], better on 12/20; vs without the rule +0.117 [0.00, +0.24], 11/20; vs Cost-Utility +0.137
+[+0.04, +0.24], 15/20.
+
+What this shows, and what it does not:
+- **The rule fixes the failure it was built for.** It fired in 5 of 20 episodes (125020, 125022, 125025, 125030,
+  125036), all successes; on 125025 the round-3 convergence fall became a success, and on 125020 / 125022 the
+  round-3 contacts (380, 293 steps) dropped to 0.
+- **It is not the whole MSPL gain.** In the 15 episodes where it did not fire, runs with and without the rule still
+  differ (the crowd term changes the frontier choice, and runs are not bit-repeatable); the two failures without
+  the rule on round 4 (125037, 125038) are never-sighted episodes (no hypothesis at all), which the rule cannot act on.
+- **Contacts are not solved.** With the rule, round 4 still has 4 layouts with 181–313 contact steps (125032–34,
+  125036), and the rule fired on only one of them: these contacts arise outside the approach-the-same-ball case
+  (not yet diagnosed).
+- **Against Multi-SemExp, CoVer-Nav is now ahead on MSPL but not significantly, and one success behind** (125026,
+  never sighted). The remaining CoVer-Nav failure mode is the same as the baselines': never sighting the ball.
+
+Next candidates (to agree before building): (b) shared negative evidence in frontier value, aimed at never-sighted
+episodes; diagnose where the remaining contacts happen; (c) K = 3 / 4 development runs.
