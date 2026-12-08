@@ -344,8 +344,11 @@ class Team:
                 goals.append(task[2])
             else:                                   # confirmed: Co-NavGPT2's approach and stop on h's points
                 h = self._hyp(task[1])
-                if h.status == "confirmed":
+                if h.status == "confirmed" and len(h.pts):
                     a.object_pcd.points = o3d.utility.Vector3dVector(h.pts)
+                    # Co-NavGPT2's pcd_denoise_dbscan indexes the colours with the points' mask, so a cloud without
+                    # one colour per point crashes it (Kaggle cover-smoke1, 2026-12-08); colours feed no decision
+                    a.object_pcd.colors = o3d.utility.Vector3dVector(np.zeros((len(h.pts), 3)))
                 goals.append(_cell(h.centroid, a.origins_grid))
         return goals
 
