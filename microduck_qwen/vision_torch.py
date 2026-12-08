@@ -6,6 +6,7 @@ import importlib.metadata
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import random
 import statistics
@@ -16,6 +17,11 @@ from .sim_data import digest
 
 MODEL = "Qwen/Qwen3-VL-4B-Instruct"
 REVISION = "ebb281ec70b05090aa6165b016eac8ec08e71b17"
+# Backbone check only (Habitat runs): MICRODUCK_QWEN_MODEL=<repo>@<revision> serves another pinned Qwen3-VL, same
+# 4-bit loading. Every MicroDuck experiment and adapter uses the 4B default.
+QWEN3_VL_8B = "Qwen/Qwen3-VL-8B-Instruct@0c351dd01ed87e9c1b53cbc748cba10e6187ff3b"
+if os.environ.get("MICRODUCK_QWEN_MODEL"):
+    MODEL, REVISION = os.environ["MICRODUCK_QWEN_MODEL"].split("@")
 MODEL_PATH = ROOT / ".cache/vlm-torch-hub" / ("models--" + MODEL.replace("/", "--")) / "snapshots" / REVISION
 
 ALTERNATIVE_SKILLS = [

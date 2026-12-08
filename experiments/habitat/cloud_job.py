@@ -46,6 +46,12 @@ COLAB = {"torch": "2.14.1", "torchvision": "0.29.1", "accelerate": "1.16.0", "hu
          "numpy": "2.4.6", "pillow": "11.3.0"}
 os.makedirs(WORK, exist_ok=True)
 summary = {"job": JOB, "phases": {}}
+# a backbone check (vision_torch.MICRODUCK_QWEN_MODEL) must reach the setup's download and the Qwen server, not only
+# the run phase that the job's run env goes to
+QWEN = JOB.get("run", {}).get("env", {}).get("MICRODUCK_QWEN_MODEL")
+if QWEN:
+    os.environ["MICRODUCK_QWEN_MODEL"] = QWEN
+summary["qwen_model"] = QWEN or "Qwen/Qwen3-VL-4B-Instruct (default)"
 
 
 def log(*args):
