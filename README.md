@@ -54,9 +54,9 @@
 
 ## Experimental Results
 
-### Experiment Progress (Benchmark v1)
+### Main Tables
 
-Standard embodied-navigation protocols replace the project's earlier metrics: success is Habitat ObjectNav success (stop within 0.1 m of a viewpoint, i.e. a navigable point within 1.0 m of the target with the target visible), with SPL / SoftSPL / DTG; multi-robot runs add team SR, MSPL (DM3-Nav, HM3D-M3), makespan, redundancy and contacts. Protocol: [experiments/benchmark-v1/PROTOCOL.md](experiments/benchmark-v1/PROTOCOL.md) (frozen, sha256 `fd4dc561…`); multi-robot section draft: [PROTOCOL-MULTI.md](experiments/benchmark-v1/PROTOCOL-MULTI.md). `-` = no result yet; held-out cells are filled only after a whole repeat has finished and been scored. Last updated 2026-12-08.
+Standard embodied-navigation protocols replace the project's earlier metrics: success is Habitat ObjectNav success (stop within 0.1 m of a viewpoint, i.e. a navigable point within 1.0 m of the target with the target visible), with SPL / SoftSPL / DTG; multi-robot runs add team SR, MSPL (DM3-Nav, HM3D-M3), makespan, redundancy and contacts. Protocol: [experiments/benchmark-v1/PROTOCOL.md](experiments/benchmark-v1/PROTOCOL.md) (frozen, sha256 `fd4dc561…`); multi-robot section draft: [PROTOCOL-MULTI.md](experiments/benchmark-v1/PROTOCOL-MULTI.md). `-` = no result yet; held-out cells are filled only after a whole repeat has finished and been scored. Earlier progress tables and the project's earlier, non-standard metrics: [docs/results-archive.md](docs/results-archive.md). Last updated 2026-12-08.
 
 **Table 1. Single-robot ObjectNav, MuJoCo 2×2 rooms** (episodes with d\* ≥ 1 m). Dev: the 16 development layouts on which the termination rules (TR) were written. Held-out: 32 unseen layouts (seeds 120000–120031), mean ± std over 3 runs.
 
@@ -95,8 +95,6 @@ Standard embodied-navigation protocols replace the project's earlier metrics: su
 
 <sub>MSPL: success weighted by makespan-normalised path length [6, 8]. SoftSPL: habitat's progress-weighted SPL (failed episodes count their progress). SCT: success weighted by completion time (Yokoyama et al. 2021), ideal time = shortest route at the duck's measured 0.12 m/s cruising speed; it is lower than SPL because legged robots also spend time turning, scanning and yielding. Makespan: simulated seconds to the team's declaration, mean over successful episodes (\*K=1: its 4 successes). Redundancy: overlap of the robots' visited 0.25 m cells. Inter-robot contacts: simulation steps with robot–robot contact, mean per episode (†VLFM: 9 episodes; one robot fell on layout 125006, which fails that episode). ✓: the two methods selected for K=3/4 by the pre-registered rule (team SR, then MSPL; Independent always runs). Baselines are re-implemented in the same harness with a shared frozen VLM (the original works use their own detectors/VLMs). n = 10 layouts per method, so dev differences are indicative only. The 2×2 pilot, where every K=2 method reached 100% SR, is archived in `experiments/benchmark-v1/multi/dev-select/`. Held-out runs wait for the multi-robot protocol to be frozen. ‡CoVer-Nav was developed on separate development layouts (125010–69), so its cells here stay empty until the design is frozen and run on these layouts. Latest development results (rounds 3–5, the same 30 layouts for every method): SR 28/30, MSPL 58.5, SoftSPL 63.6, SCT 36.2, against Multi-SemExp 27/30, 46.3 and Cost-Utility 24/30, 45.3; details in [FAILURE-ANALYSIS-3x3.md §6–9](experiments/benchmark-v1/multi/FAILURE-ANALYSIS-3x3.md).</sub>
 
-<sub>[1] Yamauchi, *Frontier-based exploration using multiple robots*, Agents 1998. [2] Burgard et al., *Coordinated multi-robot exploration*, IEEE T-RO 2005. [3] Yu et al., *Co-NavGPT: Multi-robot cooperative visual semantic navigation using vision language models*, arXiv 2023. [4] Chaplot et al., *Object goal navigation using goal-oriented semantic exploration*, NeurIPS 2020 (multi-robot variant as in [3]). [5] Shen et al., *Enhancing multi-robot semantic navigation through multimodal chain-of-thought score collaboration*, AAAI 2025. [6] *DM³-Nav: Decentralized multi-agent multimodal multi-object semantic navigation*, arXiv 2026. [7] Yokoyama et al., *VLFM: Vision-language frontier maps for zero-shot semantic navigation*, ICRA 2024. [8] *HM3D-M3: A benchmark for multi-agent, multi-modal, multi-object goal navigation*, arXiv 2026.</sub>
-
 <table>
   <tr>
     <td width="50%"><img src="assets/bench-v1-k1-125002.gif" width="100%" alt="Single agent fails on dev layout 125002" /></td>
@@ -108,51 +106,27 @@ Standard embodied-navigation protocols replace the project's earlier metrics: su
   </tr>
 </table>
 
-**Table 3. Habitat benchmarks (HM3D v0.2)** — HM3D access granted; success within 0.2 m of a goal view point, as in the official multi-robot rows (at 0.1 m Co-NavGPT gives 41.1 / 19.0).
+**Table 3. CoVer-Nav main table: multi-robot ObjectNav on HM3D v0.2 val, 2 robots** (the paper's main comparison). Success: STOP within 0.2 m of a goal view point, the distance of the official multi-robot rows. † numbers cited from the papers; the other rows are our runs with the same frozen Qwen3-VL-4B in place of each method's VLM.
 
-| Benchmark | Task | Robots | SR (%) ↑ | SPL (%) ↑ | Status |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| HM3D ObjectNav v2 (val) | ObjectNav | 1 | - | - | planned |
-| HM3D-OVON (val) | Open-vocabulary ObjectNav | 1 | - | - | planned |
-| Multi-robot ObjectNav on HM3D v0.2: Co-NavGPT [3], re-run with Qwen3-VL-4B (val, 1000 episodes) | ObjectNav | 2 | 65.8 | 31.3 | done; official GPT-3.5 row 66.1 / 33.1 |
-| Multi-robot ObjectNav on HM3D v0.2: MCoCoNav [5], re-run with Qwen3-VL-4B | ObjectNav | 2 | - | - | smoke test passed (5 episodes, 32 min each); 100-episode matched subset queued on Kaggle |
-| Multi-robot ObjectNav on HM3D v0.2: **CoVer-Nav (Ours)** | ObjectNav | 2 | - | - | planned |
-| HM3D-M3 (val) [8] | Multi-object, multi-modal goals | 2–4 | - | - | planned |
+| Method | VLM | SR (%) ↑ | SPL (%) ↑ | SR@0.1 m (%) ↑ | DTG (m) ↓ | Wrong stops (%) ↓ | Timeouts (%) ↓ | VLM calls / episode | Episodes |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| *Classical and learning-based* | | | | | | | | | |
+| Greedy † [1] | – | 61.1 | 32.8 | – | – | – | – | – | 1000 |
+| Cost-Utility † [2] | – | 62.5 | 32.3 | – | – | – | – | – | 1000 |
+| Random Sampling † [3] | – | 63.6 | 33.6 | – | – | – | – | – | 1000 |
+| Multi-SemExp † [4] | – | 61.2 | 32.7 | – | – | – | – | – | 1000 |
+| *VLM-based* | | | | | | | | | |
+| Co-NavGPT † [3] | GPT-3.5 / GPT-4o | 66.1 / 66.6 | 33.1 / 36.8 | – | – | – | – | – | 1000 |
+| Co-NavGPT [3] (re-run) | Qwen3-VL-4B | 65.8 | 31.3 | 41.1 | 1.74 | 19.0 | 15.2 | 5.0 | 1000 |
+| MCoCoNav † [5] | GLM-4V-9B | 71.6\* | 38.7\* | – | – | – | – | – | 1000 |
+| MCoCoNav [5] (re-run) | Qwen3-VL-4B | - | - | - | - | - | - | - | 100‡ |
+| DM³-Nav † [6] | own | **74.6** | 38.2 | – | – | – | – | – | 1000 |
+| *Ours* | | | | | | | | | |
+| **CoVer-Nav (Ours)** | Qwen3-VL-4B | - | - | - | - | - | - | - | 1000 |
 
-The two subsections below report the project's earlier, non-standard metrics; they will be replaced by the benchmark-v1 results above.
+<sub>Wrong stops: episodes that end with STOP before the step limit outside the success region (Co-NavGPT: median 2.6 m from the goal; in the 91 episodes with detection logs, 10 of 16 wrong stops followed a false detection), the failure CoVer-Nav's team verification targets. Timeouts: no STOP within 500 steps. Co-NavGPT re-run: 95% interval of SR ±2.9, SPL [29.5, 33.3]; its official GPT-3.5 row is within ±3 SR, the agreement we required before running other methods. \*MCoCoNav's own success measure (the first robot that finds the goal decides, by its predicted and ground-truth semantic maps; straight-line SPL) is not habitat's SUCCESS / SPL; our re-run records both. ‡MCoCoNav costs ~32 min per episode (Co-NavGPT 5.6 min), so it is run on a 100-episode subset stratified by goal category (`experiments/habitat/subsets/val-100-seed0.txt`), its own code and perception, with Co-NavGPT re-run on the same subset and platform as its anchor (Co-NavGPT, Colab run, on this subset: 63.0 / 29.3). DM³-Nav is cited with its detector difference noted. Status: MCoCoNav queued on Kaggle; CoVer-Nav's Habitat implementation is written and not yet run. Plan and checks: [experiments/PLAN-OURS-MULTI.md](experiments/PLAN-OURS-MULTI.md).</sub>
 
-### Single-Robot Control & Termination Ablation
-
-Evaluated across 80 instructions on 16 procedural 2×2 layouts using ground-truth MuJoCo state scoring (target ≤ 37.5 cm, return ≤ 17.5 cm, zero contacts). Full records: [experiments/lang-v1/summary.md](experiments/lang-v1/summary.md) · [docs/improvement-evidence.md](docs/improvement-evidence.md).
-
-| Method | Approach & Return | Fixed Move | Cross-Room Search | Overall |
-| :--- | :---: | :---: | :---: | :---: |
-| Primitive-ZS | 0/16 | 0/16 | 0/48 | 0/80 |
-| Skill-ZS | 0/16 | 0/16 | 25/48 | 25/80 |
-| Skill-ZS + TR\* | **16/16** | **16/16** | **45/48** | **77/80** |
-| Skill-FT | **16/16** | **16/16** | 41/48 | 73/80 |
-
-<sub>\*Termination rules were derived from failures on these layouts (descriptive; vs. LoRA McNemar <i>p</i> = 0.219). In a separate paired causal test on <b>32 unseen layouts</b> with the adapter held fixed, enabling move-completion feedback raised 20 cm move completion from <b>26/32 to 32/32</b> (exact McNemar <i>p</i> = 0.031).</sub>
-
-### Multi-MicroDuck Cooperative Search Benchmark (58 Episodes)
-
-Evaluated on fresh unseen seed ranges disjoint from all single-robot splits (`99500–99509` in 2×2, 95 s cap; `99600–99605` in 3×3, 115 s cap). All robots spawn inside `start_room` and search for the unique missing ball colour absent from `start_room`. Full data & runner: [experiments/multi-duck-v1/summary.md](experiments/multi-duck-v1/summary.md) · [results.json](experiments/multi-duck-v1/results.json).
-
-<p align="center">
-  <img src="assets/multi-duck-benchmark.png" width="100%" alt="58-episode multi-MicroDuck cooperative search benchmark results across 2x2 coordination and 3x3 scaling" />
-</p>
-
-| Suite | Method | Sight | Reach | Return | Sight (s) | Makespan (s) | Overlap | Contacts |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 2×2 (10 seeds) | Single Agent (K=1) | 7/10 | 7/10 | 5/10 | 41.5 | 81.7 | 0 | 0 |
-| 2×2 (10 seeds) | Independent (K=2) | 9/10 | 8/10 | 4/10 | 29.5 | 89.0 | 10 | 59 |
-| 2×2 (10 seeds) | Decentralized, DM³-Nav-style (K=2) | **10/10** | **10/10** | **7/10** | **20.3** | **73.9** | **0** | **0** |
-| 2×2 (10 seeds) | Centralized, Co-NavGPT-style (K=2) | **10/10** | **10/10** | **7/10** | 21.2 | **73.9** | **0** | **0** |
-| 3×3 (6 seeds) | Single Agent (K=1) | 3/6 | 3/6 | 2/6 | 72.6 | 100.1 | 0 | 0 |
-| 3×3 (6 seeds) | Centralized (K=2) | 3/6 | 3/6 | 2/6 | 74.9 | 100.1 | 6 | 0 |
-| 3×3 (6 seeds) | Centralized (K=4) | **5/6** | **4/6** | **3/6** | **53.4** | **99.0** | 16 | 12 |
-
-<sub><b>Key findings:</b> (1) Uncoordinated two-robot search regresses in full return (4/10 vs. 5/10) with 10 overlaps and 59 inter-robot contact steps. (2) Decentralized peer messaging (3.6 msgs/ep) matches centralized partitioning (3.0 msgs/ep), eliminating overlap (exact sign test <i>p</i> = 0.0078) and reducing makespan (<i>p</i> = 0.0156) with 10/10 target reach and 0 contacts. (3) Scaling to 4 robots in 3×3 rooms increases discovery (3/6 → 5/6) while exposing doorway transit congestion (12 contact steps on seed <code>99605</code>). All evaluations are in MuJoCo simulation only.</sub>
+<sub>[1] Yamauchi, *Frontier-based exploration using multiple robots*, Agents 1998. [2] Burgard et al., *Coordinated multi-robot exploration*, IEEE T-RO 2005. [3] Yu et al., *Co-NavGPT: Multi-robot cooperative visual semantic navigation using vision language models*, arXiv 2023. [4] Chaplot et al., *Object goal navigation using goal-oriented semantic exploration*, NeurIPS 2020 (multi-robot variant as in [3]). [5] Shen et al., *Enhancing multi-robot semantic navigation through multimodal chain-of-thought score collaboration*, AAAI 2025. [6] *DM³-Nav: Decentralized multi-agent multimodal multi-object semantic navigation*, arXiv 2026. [7] Yokoyama et al., *VLFM: Vision-language frontier maps for zero-shot semantic navigation*, ICRA 2024. [8] *HM3D-M3: A benchmark for multi-agent, multi-modal, multi-object goal navigation*, arXiv 2026.</sub>
 
 ## Interactive Notebooks & Reproduction
 
