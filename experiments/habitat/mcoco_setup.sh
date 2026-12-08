@@ -81,6 +81,24 @@ ln -sfn /content/data/datasets/objectnav/hm3d/v2 data/datasets/objectnav_hm3d_v2
   -o data/matterport_category_mappings.tsv
 $PY "$HERE/mcoco_patch.py" /content/MCoCoNav
 
+# Weights MCoCoNav would fetch at start-up, fetched here with retries into the same caches: a Kaggle run (mcoco100a-1,
+# 2026-12-08) died at main.py's YOLOv10.from_pretrained on a 10 s read timeout from the Hugging Face CDN, after the
+# whole setup. mcoco_run.sh then runs main.py with HF_HUB_OFFLINE=1, so the run reads only these cached files.
+fetched=""
+for try in 1 2 3 4 5; do
+  if HF_HUB_DOWNLOAD_TIMEOUT=60 $PY - <<'EOF'
+from huggingface_hub import snapshot_download
+from detectron2 import model_zoo
+from detectron2.utils.file_io import PathManager
+print("yolov10m", snapshot_download("jameslahm/yolov10m"))
+url = model_zoo.get_checkpoint_url("COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml")
+print("mask r-cnn", PathManager.get_local_path(url))
+EOF
+  then fetched=1; break; fi
+  echo "weights fetch failed (try $try), retrying"; sleep $((try * 20))
+done
+[ -n "$fetched" ] || { echo "WEIGHTS FETCH FAILED"; exit 1; }
+
 $PY - <<'EOF'
 import habitat, habitat_sim, torch, detectron2
 from detect.ultralytics import YOLOv10

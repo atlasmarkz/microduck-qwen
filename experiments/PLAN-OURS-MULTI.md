@@ -108,6 +108,12 @@ perception") rests on the re-run rows.
   captions (425 tokens, 31 s each) make up 4290 of the 4640 s of VLM time; the rest of an episode is per-step
   perception (RedNet, Mask R-CNN, YOLOv10 for two robots). At this rate the full val is ~530 GPU hours and a 360-episode
   subset ~190 h for one process: the subset size has to be decided again (Co-NavGPT took 5.6 min per episode).
+- **MCoCoNav 100-episode subset, first Kaggle try (2026-12-08, mcoco100a-1 on w1): no episode ran.** main.py died at
+  start-up on a 10 s read timeout fetching the YOLOv10m weights from the Hugging Face CDN, after the 11 min setup; Kaggle
+  showed the version as COMPLETE. The b half was never pushed. Fix: mcoco_setup.sh fetches YOLOv10m and the Mask R-CNN
+  weights with retries, main.py runs with HF_HUB_OFFLINE=1, and a run with no finished episode now exits non-zero.
+  At ~32 min per episode with the Qwen calls serialised, one session (deadline 11.3 h, P=1) finishes about 20 episodes,
+  so each half takes about 3 sessions: the next ones resume with CONAV_SKIP_DONE (a committed list of the done keys).
 - **MCoCoNav run settings** are its own (its task config: sliding off, depth 0.5-5 m; Co-NavGPT2's: sliding on,
   depth 0-5 m), its perception (RedNet + Mask R-CNN + YOLOv10m), and Qwen3-VL-4B in place of GLM-4V-9B through its
   answer-probability protocol (first-token probabilities; greedy decoding where its server sampled at T = 0.8).

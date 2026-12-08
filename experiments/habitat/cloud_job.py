@@ -282,6 +282,10 @@ def run(dl):
         summary["mean_wall_s"] = sum(e["wall_s"] for e in eps) / len(eps)
     summary["errors"] = sh(f"grep -il 'Traceback\\|out of memory\\|Killed' {out}/part-*.log", check=False) or None
     log("RUN DONE", {k: summary.get(k) for k in ("episodes", "sr_0.2", "mean_wall_s", "errors")})
+    if not eps:
+        # a non-zero exit marks the Kaggle version as failed (outputs are still saved); mcoco100a-1 ran no episode
+        # and was shown as COMPLETE
+        raise SystemExit(f"RUN FAILED: no episode finished (see {summary['errors'] or WORK + '/par.log'})")
 
 
 def main():

@@ -39,5 +39,6 @@ export PYTHONPATH="$repo/experiments/habitat${PYTHONPATH:+:$PYTHONPATH}" CONAV_E
   CONAV_NUM_AGENTS="$agents" CONAV_PLANNER=mcoconav
 cd /content/MCoCoNav
 mkdir -p img   # img/legend.png is written at start-up (not in MCoCoNav's repository)
-/content/mamba/envs/mcoco/bin/python -u main.py -d "$out/mcoconav" --num_agents "$agents" --task_config "tasks/$variant" \
+# weights were fetched by mcoco_setup.sh: read the Hugging Face cache only (no download at start-up)
+HF_HUB_OFFLINE=1 /content/mamba/envs/mcoco/bin/python -u main.py -d "$out/mcoconav" --num_agents "$agents" --task_config "tasks/$variant" \
   --base_url http://127.0.0.1:8000 --yolo_weights jameslahm/yolov10m "$@"
