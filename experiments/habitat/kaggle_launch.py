@@ -108,7 +108,11 @@ def push(a):
             "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_tpu": False,
             "enable_internet": True, "machine_shape": "NvidiaTeslaT4", "dataset_sources": token_dataset(),
             "competition_sources": [], "kernel_sources": [], "model_sources": []}, indent=1))
-        print(kaggle("kernels", "push", "-p", d))
+        out = kaggle("kernels", "push", "-p", d)
+    print(out)
+    # the CLI exits 0 on a refused push ("Kernel push error: Maximum batch GPU session count of 2 reached.")
+    if "error" in out.lower() or "successfully pushed" not in out:
+        raise SystemExit(f"NOT PUSHED {slug}: {out.strip()[-300:]}")
     print("PUSHED", slug, json.dumps(job))
 
 
