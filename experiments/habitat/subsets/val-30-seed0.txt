@@ -1,0 +1,33 @@
+# 30 of the 100 episodes of val-100-seed0.txt, uniform random, seed 0 (a quick backbone check;
+# goal labels were not at hand to re-stratify)
+# scenes: 20
+7MXmsvcQjpJ.basis.glb/1
+BAbdmeyTvMZ.basis.glb/12
+BAbdmeyTvMZ.basis.glb/4
+DYehNKdT76V.basis.glb/23
+Dd4bFSTQ8gi.basis.glb/0
+LT9Jq6dN3Ea.basis.glb/3
+Nfvxx8J5NCo.basis.glb/23
+Nfvxx8J5NCo.basis.glb/5
+TEEsavR23oF.basis.glb/26
+TEEsavR23oF.basis.glb/8
+VBzV5z6i1WS.basis.glb/0
+VBzV5z6i1WS.basis.glb/19
+XB4GS9ShBRE.basis.glb/0
+XB4GS9ShBRE.basis.glb/8
+a8BtkwhxdRV.basis.glb/25
+bxsVRursffK.basis.glb/16
+h1zeeAwLh9Z.basis.glb/21
+h1zeeAwLh9Z.basis.glb/23
+h1zeeAwLh9Z.basis.glb/5
+mL8ThkuaVTM.basis.glb/10
+mL8ThkuaVTM.basis.glb/23
+mv2HUxq3B53.basis.glb/1
+p53SfW6mjZe.basis.glb/4
+q3zU7Yy5E5s.basis.glb/27
+q3zU7Yy5E5s.basis.glb/3
+q5QZSEeHe5g.basis.glb/11
+q5QZSEeHe5g.basis.glb/5
+qyAac8rV8Zk.basis.glb/10
+svBbv1Pavdk.basis.glb/3
+ziup5kvtCCR.basis.glb/17
