@@ -8,6 +8,7 @@ The patches add bookkeeping only; MCoCoNav's perception, mapping, prompts, scori
   0.2 m of a goal view point, SPL; the same measures as every other method here) and MCoCoNav's internal success / SPL
   (what its log reports: the goal class in both its predicted and its ground-truth-semantics map; straight-line SPL);
 - the number of VLM calls (counted where its client posts to the server);
+- a black first visualisation frame in place of None (a crash when a process's first episode has the toilet goal);
 - per-episode deletion of its image dumps (it writes several PNGs per step whatever --print_images says, and
   --print_images also changes its map, so it is left at its default).
 """
@@ -31,6 +32,16 @@ PATCHES = {
          "        logging.info(log)\n"
          "        mcoco_hooks.episode_end(env, agent, agent_GT, args, count_episodes, agg_metrics)\n"
          "        fn = '{}/MCoCoNav_history.log'.format(log_dir)\n"),
+    ],
+    # Visualisation only. mapping() returns before preprocessing at step 0 when the goal is category 3 (toilet), so an
+    # agent whose first episode has that goal still has rgb_vis = None and act() crashes in _visualize (Kaggle
+    # mcoco100a-2, 2026-12-08). Later episodes reuse the previous frame, which is why runs that do not start with a
+    # toilet episode never crash. A black first frame; rgb_vis feeds no decision.
+    "agents/vlm_agents.py": [
+        ("            self.rgb_vis = None\n", "            self.rgb_vis = np.zeros((480, 640, 3), dtype=np.uint8)\n"),
+    ],
+    "agents/vlm_agents_gt.py": [
+        ("            self.rgb_vis = None\n", "            self.rgb_vis = np.zeros((480, 640, 3), dtype=np.uint8)\n"),
     ],
     "src/vlm.py": [
         ('        response = requests.post(f"{self.base_url}/v1/chat/completions", json=data, stream=use_stream)\n',
