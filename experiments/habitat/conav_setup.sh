@@ -26,8 +26,14 @@ if [ ! -x "$MM" ]; then
   curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C /content/micromamba bin/micromamba
 fi
 if ! /content/mamba/envs/conav/bin/python -c "import habitat_sim; assert habitat_sim.__version__ == '0.2.2'" 2>/dev/null; then
-  rm -rf /content/mamba/envs/conav
-  $MM create -y -n conav -c conda-forge -c aihabitat python=3.8 "habitat-sim=0.2.2" withbullet headless
+  # retried: a channel download can break mid-file (Kaggle cover-val100, 2026-12-09: "Failed writing received data"
+  # on aihabitat repodata.json.zst, setup failed); the package cache is cleaned between tries
+  for try in 1 2 3 4; do
+    rm -rf /content/mamba/envs/conav
+    $MM create -y -n conav -c conda-forge -c aihabitat python=3.8 "habitat-sim=0.2.2" withbullet headless && break
+    echo "conda env: try $try failed"; [ $try = 4 ] && { echo "CONDA ENV FAILED"; exit 1; }
+    $MM clean -a -y || true; sleep 30
+  done
 fi
 PY=/content/mamba/envs/conav/bin/python
 $PY -m pip install -q torch==2.0.1 torchvision==0.15.2 --index-url https://download.pytorch.org/whl/cu118
