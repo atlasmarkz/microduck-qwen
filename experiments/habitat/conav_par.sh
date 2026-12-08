@@ -11,18 +11,22 @@ out=$1; agents=$2; split=$3; P=$4; shift 4
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 data=/content/data/datasets/objectnav/hm3d/v2/$split
 mkdir -p "$out"
-groups=$(python3 - "$data" "$P" "$@" <<'PY'
+groups=$(python3 - "$data" "$P" "$repo/experiments/habitat" "$@" <<'PY'
 import gzip, json, os, sys
 from pathlib import Path
-data, P, wanted = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3:]
-# resuming (CONAV_SKIP_DONE, see conav_hooks.skip_done): only the episodes still missing are counted, and scenes with
-# none left are dropped, so the groups balance the remaining work
-skip = os.environ.get("CONAV_SKIP_DONE")
-done = {line.strip() for line in open(skip) if line.strip()} if skip else set()
+data, P, here, wanted = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4:]
+sys.path.insert(0, here)
+import episode_filter
+# a subset (CONAV_ONLY) or a resume (CONAV_SKIP_DONE), see episode_filter.py: only the episodes the run will play are
+# counted, and scenes with none are dropped, so the groups balance the actual work
+only = episode_filter.keys(os.environ["CONAV_ONLY"]) if os.environ.get("CONAV_ONLY") else None
+done = episode_filter.keys(os.environ["CONAV_SKIP_DONE"]) if os.environ.get("CONAV_SKIP_DONE") else set()
 # habitat-lab renumbers episodes by their index in the scene file (the raw episode_id values repeat), and that index is
 # the episode_id the hooks record, so the index is what is matched here
-counts = {f.name[:-8]: sum(1 for i, e in enumerate(json.load(gzip.open(f))["episodes"])
-                           if f"{os.path.basename(e['scene_id'])}/{i}" not in done)
+def plays(e, i):
+    k = f"{os.path.basename(e['scene_id'])}/{i}"
+    return k not in done and (only is None or k in only)
+counts = {f.name[:-8]: sum(1 for i, e in enumerate(json.load(gzip.open(f))["episodes"]) if plays(e, i))
           for f in sorted((data / "content").glob("*.json.gz"))}
 counts = {s: n for s, n in counts.items() if n}
 if wanted:

@@ -1,7 +1,8 @@
 """Per-episode records for MCoCoNav runs (patched in by mcoco_patch.py), in the same format as conav_hooks.episode_end,
 so compare_platforms.py, the scorers and the orchestrator read them unchanged.
 
-Environment: CONAV_EPISODE_LOG (required), CONAV_MAX_EPISODES, CONAV_PLATFORM, CONAV_NUM_AGENTS.
+Environment: CONAV_EPISODE_LOG (required), CONAV_MAX_EPISODES, CONAV_PLATFORM, CONAV_NUM_AGENTS, CONAV_ONLY,
+CONAV_SKIP_DONE (episode_filter.py).
 
 `metrics` are habitat's own measures (SUCCESS within 0.2 m of a goal view point after STOP, SPL against the geodesic
 shortest path, DISTANCE_TO_GOAL), as for every other method here. `mcoconav_internal` is what MCoCoNav's own log counts:
@@ -30,6 +31,14 @@ def vlm_call():
 
 def episode_start(env):
     _state.update(start=time.time(), calls=0)
+
+
+def skip(env):
+    """Episodes this run does not play (episode_filter: CONAV_ONLY subset, CONAV_SKIP_DONE resume): reset past without
+    steps or a record. MCoCoNav's own history log still counts them in its running averages; our records do not."""
+    import episode_filter
+
+    return episode_filter.skip(env.current_episode)
 
 
 def _flat(metrics):

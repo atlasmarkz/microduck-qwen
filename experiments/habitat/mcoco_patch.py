@@ -22,6 +22,11 @@ PATCHES = {
         ("    while count_episodes < num_episodes:\n        observations = env.reset()\n",
          "    while count_episodes < num_episodes:\n        observations = env.reset()\n"
          "        mcoco_hooks.episode_start(env)\n"),
+        # subset / resume (episode_filter.py): skipped episodes are reset past, counted, not run; placed after
+        # episode_start so that the anchor above stays unique when the patch is applied twice
+        ("        mcoco_hooks.episode_start(env)\n",
+         "        mcoco_hooks.episode_start(env)\n"
+         "        if mcoco_hooks.skip(env):\n            count_episodes += 1\n            continue\n"),
         ("        logging.info(log)\n        fn = '{}/MCoCoNav_history.log'.format(log_dir)\n",
          "        logging.info(log)\n"
          "        mcoco_hooks.episode_end(env, agent, agent_GT, args, count_episodes, agg_metrics)\n"
