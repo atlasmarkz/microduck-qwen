@@ -61,7 +61,10 @@ def job_source(job):
     bundle = subprocess.run(["git", "-C", str(ROOT), "-c", "core.autocrlf=false", "archive", "--format=tar.gz", job["commit"], *BUNDLE_PATHS],
                             capture_output=True, check=True).stdout
     source = source.replace(bmarker, f'BUNDLE = "{base64.b64encode(bundle).decode()}"', 1)
-    return source.replace(marker, "JOB = " + json.dumps(job), 1)
+    # a Python literal (None, True), not JSON (null, true): the job dict is pasted into Python source
+    source = source.replace(marker, "JOB = " + repr(job), 1)
+    compile(source, "job.py", "exec")   # fail here, not after a queue on the worker
+    return source
 
 
 def make_job(a, platform, out_root):
