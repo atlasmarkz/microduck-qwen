@@ -50,6 +50,15 @@ cp -f /usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf /content/C
 mkdir -p data/datasets
 ln -sfn /content/data/scene_datasets data/scene_datasets
 ln -sfn /content/data/datasets/objectnav/hm3d/v2 data/datasets/objectnav_hm3d_v2
+# Detector weights once, here: each main.py otherwise downloads yolov8l-world.pt (into this folder) and CLIP ViT-B/32
+# (into ~/.cache/clip) at start-up, and with P processes one can read the other's half-written file (Kaggle
+# cover-smoke2, 2026-12-09: "invalid load key" in clip.load, that process played no episode). clip re-downloads a
+# file whose checksum is wrong, so a retry repairs a broken cache.
+for try in 1 2 3 4 5; do
+  $PY -c "from ultralytics import YOLO; YOLO('yolov8l-world.pt').set_classes(['chair'])" && break
+  echo "detector weights: try $try failed"; sleep 20
+  [ $try = 5 ] && { echo "DETECTOR WEIGHTS FETCH FAILED"; exit 1; }
+done
 $PY - <<'EOF'
 import habitat_sim, habitat, torch
 print("habitat-sim", habitat_sim.__version__, "| habitat-lab", habitat.__version__, "| torch", torch.__version__,
