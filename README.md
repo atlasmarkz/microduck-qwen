@@ -56,20 +56,20 @@
 
 ### Main Tables
 
-Standard embodied-navigation protocols replace the project's earlier metrics: success is Habitat ObjectNav success (stop within 0.1 m of a viewpoint, i.e. a navigable point within 1.0 m of the target with the target visible), with SPL / SoftSPL / DTG; multi-robot runs add team SR, MSPL (DM3-Nav, HM3D-M3), makespan, redundancy and contacts. Protocol: [experiments/benchmark-v1/PROTOCOL.md](experiments/benchmark-v1/PROTOCOL.md) (frozen, sha256 `fd4dc561…`); multi-robot section draft: [PROTOCOL-MULTI.md](experiments/benchmark-v1/PROTOCOL-MULTI.md). `-` = no result yet; held-out cells are filled only after a whole repeat has finished and been scored. Earlier progress tables and the project's earlier, non-standard metrics: [docs/results-archive.md](docs/results-archive.md). Last updated 2026-12-08.
+Standard embodied-navigation protocols replace the project's earlier metrics: success is Habitat ObjectNav success (stop within 0.1 m of a viewpoint, i.e. a navigable point within 1.0 m of the target with the target visible), with SPL / SoftSPL / DTG; multi-robot runs add team SR, MSPL (DM3-Nav, HM3D-M3), makespan, redundancy and contacts. Protocol: [experiments/benchmark-v1/PROTOCOL.md](experiments/benchmark-v1/PROTOCOL.md) (frozen, sha256 `fd4dc561…`); multi-robot section draft: [PROTOCOL-MULTI.md](experiments/benchmark-v1/PROTOCOL-MULTI.md). `-` = no result yet; held-out cells are filled only after a whole repeat has finished and been scored. Earlier progress tables and the project's earlier, non-standard metrics: [docs/results-archive.md](docs/results-archive.md). Last updated 2026-12-09.
 
-**Table 1. Single-robot ObjectNav, MuJoCo 2×2 rooms** (episodes with d\* ≥ 1 m). Dev: the 16 development layouts on which the termination rules (TR) were written. Held-out: 32 unseen layouts (seeds 120000–120031), mean ± std over 3 runs.
+**Table 1. Single-robot ObjectNav, MuJoCo 2×2 rooms** (episodes with d\* ≥ 1 m). Dev: the 16 development layouts on which the termination rules (TR) were written. Held-out: 32 unseen layouts (seeds 120000–120031), 98 ObjectNav episodes per method, run 1 of the protocol's 3 (runs 2–3 not run).
 
 | Method | VLM planner | Action space | Fine-tuned | TR | Dev SR (%) ↑ | Dev SPL (%) ↑ | Held-out SR (%) ↑ | Held-out SPL (%) ↑ |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Scripted Skills† | – | Skills | – | – | - | - | - | - |
-| Primitive-ZS | Qwen3-VL-4B | Primitives | ✗ | ✗ | 0.0 | 0.0 | - | - |
-| Skill-ZS | Qwen3-VL-4B | Skills | ✗ | ✗ | 52.1 | 31.2 | - | - |
-| Skill-ZS + TR | Qwen3-VL-4B | Skills | ✗ | ✓ | **93.8** | **55.9** | - | - |
-| Skill-FT | Qwen3-VL-4B + LoRA | Skills | ✓ | ✗ | 85.4 | 50.2 | - | - |
-| Skill-FT + TR | Qwen3-VL-4B + LoRA | Skills | ✓ | ✓ | - | - | - | - |
+| Scripted Skills† | – | Skills | – | – | - | - | 96.9 | 63.9 |
+| Primitive-ZS | Qwen3-VL-4B | Primitives | ✗ | ✗ | 0.0 | 0.0 | 0.0 | 0.0 |
+| Skill-ZS | Qwen3-VL-4B | Skills | ✗ | ✗ | 52.1 | 31.2 | 75.5 | 48.8 |
+| Skill-ZS + TR | Qwen3-VL-4B | Skills | ✗ | ✓ | **93.8** | **55.9** | 88.8 | 59.3 |
+| Skill-FT | Qwen3-VL-4B + LoRA | Skills | ✓ | ✗ | 85.4 | 50.2 | **89.8** | **59.9** |
+| Skill-FT + TR | Qwen3-VL-4B + LoRA | Skills | ✓ | ✓ | - | - | 88.8 | 59.0 |
 
-<sub>ZS = zero-shot (frozen VLM); FT = LoRA fine-tuned (`lang-v2`); TR = termination rules. †No VLM: executes the skill sequence implied by the task definition (oracle instruction parsing), isolating what the VLM adds. Primitive-ZS runs in held-out run 1 only. n = 48 dev ObjectNav episodes per method. Status: held-out runs not yet scored. Platform: local WSL2 Ubuntu, RTX 3060 ([AMENDMENT-3](experiments/benchmark-v1/AMENDMENT-3.md)); all three runs on that one platform, run 1 in progress (started 2026-12-05). A validation on 10 dev tasks gave 9/10 on Colab, Windows and WSL alike.</sub>
+<sub>ZS = zero-shot (frozen VLM); FT = LoRA fine-tuned (`lang-v2`); TR = termination rules. †No VLM: executes the skill sequence implied by the task definition (oracle instruction parsing), isolating what the VLM adds. Primitive-ZS runs in held-out run 1 only. n = 48 dev ObjectNav episodes per method. Bold: best VLM method per column (the scripted baseline† is excluded: it reads the target from the task definition). Held-out SR differences among the four TR/FT methods are not significant (exact McNemar on all 160 tasks: Skill-ZS + TR vs Skill-FT 9 vs 9, Skill-FT vs Skill-FT + TR 9 vs 9, p = 1); both TR and FT beat Skill-ZS (p < 1e-16, Holm), and the scripted baseline beats Skill-ZS + TR (10 vs 0 tasks, Holm p = 0.008). Full table with Wilson / bootstrap intervals, find vs find+return and paired tests: [heldout/rep1-table.md](experiments/benchmark-v1/heldout/rep1-table.md). Platform: local WSL2 Ubuntu, RTX 3060 ([AMENDMENT-3](experiments/benchmark-v1/AMENDMENT-3.md)), commit e6ef03d, finished 2026-12-09. A validation on 10 dev tasks gave 9/10 on Colab, Windows and WSL alike.</sub>
 
 **Table 2. Multi-robot cooperative ObjectNav, MuJoCo** (K = team size). All robots start in the start room and search for the one ball colour present in exactly one other room; the first robot to stop declares for the team. Every method uses the same frozen Qwen3-VL-4B + TR per robot and differs only in coordination. Dev columns: 3×3 rooms (house scale), first 10 valid development layouts (seeds from 125000). Held-out: 3×3 rooms, 32 layouts from seed 130000.
 
