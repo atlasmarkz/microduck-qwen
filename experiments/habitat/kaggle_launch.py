@@ -128,7 +128,8 @@ def main():
     p.add_argument("--P", type=int, default=2)
     p.add_argument("--scenes")
     p.add_argument("--max-episodes", type=int)
-    p.add_argument("--env", nargs="*", default=[], help="extra KEY=VALUE for the run (e.g. CONAV_SEED=0)")
+    p.add_argument("--env", nargs="*", action="extend", default=[],
+                   help="extra KEY=VALUE for the run (e.g. CONAV_SEED=0); may be repeated")
     p.add_argument("--deadline-h", type=float, default=11.3)
     p.add_argument("--force", action="store_true", help="push even if the worker has a queued or running version")
     a = p.parse_args()
