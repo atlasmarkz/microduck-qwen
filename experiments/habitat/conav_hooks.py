@@ -180,6 +180,9 @@ VIEWS_PER_EPISODE = 40              # crop pairs kept per episode, one per (robo
 SECTOR_DEG, RING_M = 30, 1.0        # viewpoint bin: bearing from the instance to the robot x distance (PILOT-SIGNALS 4.1)
 CAMERA_HEIGHT_M = 0.88              # Co-NavGPT2's sensor height: floor = camera y - this
 STRUCTURE = {"wall", "floor", "ceiling", "unknown", "misc", "", "object", "objects", "void", "stairs", "door frame"}
+# candidate maps from the semantic boxes' axes to habitat world axes: index permutation, then sign
+AXIS_MAPS = {"identity": ([0, 1, 2], np.array([1, 1, 1])), "zup_a": ([0, 2, 1], np.array([1, 1, -1])),
+             "zup_b": ([0, 2, 1], np.array([1, -1, 1]))}
 _sem = {"ok": False}                # the scene's annotated objects (habitat semantic scene), per episode
 
 
@@ -207,20 +210,39 @@ def _semantic_start(env):
         if not keep:
             _sem["error"] = f"no usable semantic objects ({len(objs)} raw)"
             return
-        _sem.update(ids=[k[0] for k in keep], cats=[k[1] for k in keep], centre=np.stack([k[2] for k in keep]),
-                    half=np.stack([k[3] for k in keep]))
-        _sem["volume"] = np.prod(2 * _sem["half"], axis=1)
-        offsets = []
+        centre, half = np.stack([k[2] for k in keep]), np.stack([k[3] for k in keep])
+        # Goal objects: the box whose centre is the dataset's goal position (the dataset was made from these boxes).
+        goal_j = []
         for g in env.current_episode.goals:
-            d = np.linalg.norm(_sem["centre"] - np.asarray(g.position, dtype=np.float64), axis=1)
-            j = int(np.argmin(d))
-            offsets.append(float(d[j]))
+            d = np.linalg.norm(centre - np.asarray(g.position, dtype=np.float64), axis=1)
+            goal_j.append((int(np.argmin(d)), [vp.agent_state.position for vp in (g.view_points or [])]))
+        # The boxes' axes need not be habitat's world axes (Kaggle pilot-smoke, 2026-12-09: detections on the goal by
+        # its view points fell in no box). The frame is chosen from the data: the axis map under which the goal boxes
+        # are closest, horizontally, to their own view points (navigable points within ~1 m of the object).
+        best, _sem["axis_residuals"] = None, {}
+        for name, (perm, sign) in AXIS_MAPS.items():
+            res = []
+            for j, vps in goal_j:
+                if len(vps):
+                    c = centre[j][perm] * sign
+                    res.append(float(np.min(np.hypot(*(np.asarray(vps)[:, [0, 2]] - c[[0, 2]]).T))))
+            _sem["axis_residuals"][name] = round(float(np.median(res)), 3) if res else None
+            if res and (best is None or np.median(res) < best[1]):
+                best = (name, float(np.median(res)))
+        if best is None:
+            _sem["error"] = "goals have no view points"
+            return
+        perm, sign = AXIS_MAPS[best[0]]
+        _sem.update(ids=[k[0] for k in keep], cats=[k[1] for k in keep], centre=centre[:, perm] * sign,
+                    half=half[:, perm], axes=best[0], goal_offset_m=round(best[1], 3))
+        _sem["volume"] = np.prod(2 * _sem["half"], axis=1)
+        for j, _ in goal_j:
             _sem["goal_ids"].append(_sem["ids"][j])
             _sem["goal_sizes"].append([round(float(v), 3) for v in 2 * _sem["half"][j]])
-        _sem["goal_offset_m"] = round(float(np.median(offsets)), 3) if offsets else None
-        _sem["ok"] = bool(offsets) and _sem["goal_offset_m"] <= 0.5
+        # a view point is within about 1 m of its object; the box centre can be up to half the object's size further
+        _sem["ok"] = best[1] <= 2.0
         if not _sem["ok"]:
-            _sem["error"] = f"goals do not line up with semantic boxes (median offset {_sem['goal_offset_m']} m)"
+            _sem["error"] = f"no axis map lines the goal boxes up with their view points ({best[0]}: {best[1]:.2f} m)"
     except Exception as e:                      # the pilot must never stop the run
         _sem["error"] = f"{type(e).__name__}: {e}"[:200]
 
@@ -404,7 +426,8 @@ def episode_end(env, metrics, count, agents, args):
              "on_target": round(_on_target(agents[0], h.pts), 3)} for h in team.hyps])
     if DET_DIR:
         record["pilot"] = {"semantic_ok": _sem.get("ok"), "semantic_objects": _sem.get("n"),
-                           "goal_offset_m": _sem.get("goal_offset_m"), "goal_instances": _sem.get("goal_ids"),
+                           "goal_offset_m": _sem.get("goal_offset_m"), "semantic_axes": _sem.get("axes"),
+                           "axis_residuals": _sem.get("axis_residuals"), "goal_instances": _sem.get("goal_ids"),
                            "goal_sizes": _sem.get("goal_sizes"),
                            "semantic_error": _sem.get("error"), "views": len(_gt.get("views", [])),
                            "log_errors": _gt.get("log_errors", 0)}
