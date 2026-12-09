@@ -112,7 +112,7 @@ class Team:
         self.tasks = {}              # robot -> ("explore", grid) | ("verify", hid, grid) | ("goto", hid)
         self.alloc_version, self.alloc_step = -1, -10 ** 9
         self.stats = {"hypotheses": 0, "confirmed": 0, "rejected": 0, "vlm_verify": 0, "vlm_frontier": 0,
-                      "allocations": 0, "reconfirm_lost": 0}
+                      "allocations": 0, "reconfirm_lost": 0, "goal_clipped": 0}
 
     # ------------------------------------------------------------------ evidence
     def _update(self, h, llr):
@@ -350,6 +350,15 @@ class Team:
                     # one colour per point crashes it (Kaggle cover-smoke1, 2026-12-08); colours feed no decision
                     a.object_pcd.colors = o3d.utility.Vector3dVector(np.zeros((len(h.pts), 3)))
                 goals.append(_cell(h.centroid, a.origins_grid))
+        # A hypothesis centroid can lie off the map (depth points past the mapped area); Co-NavGPT2 indexes its goal map
+        # with the goal, so it crashed (Kaggle cover-val100, 2026-12-09: index 509 on a 480-cell axis, that process
+        # stopped after 21 of its 50 episodes). The goal is moved to the nearest map cell and the move is counted.
+        hi = (obstacle_map.shape[0] - 1, obstacle_map.shape[1] - 1)
+        for g in goals:
+            clipped = [min(max(g[0], 0), hi[0]), min(max(g[1], 0), hi[1])]
+            if clipped != list(g):
+                self.stats["goal_clipped"] += 1
+                g[:] = clipped
         return goals
 
 
