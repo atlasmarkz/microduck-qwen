@@ -153,7 +153,11 @@ def episode_start(env):
 
     vps = [vp.agent_state.position for g in env.current_episode.goals for vp in (g.view_points or [])]
     vps = np.asarray(vps, dtype=np.float64).reshape(-1, 3)
-    _gt.update(tree=cKDTree(vps[:, [0, 2]]) if len(vps) else None, vp_y=vps[:, 1], agents={})
+    _gt.update(tree=cKDTree(vps[:, [0, 2]]) if len(vps) else None, vp_y=vps[:, 1], agents={}, views=[], log_errors=0,
+               episode={"scene": os.path.basename(ep.scene_id), "episode_id": str(ep.episode_id),
+                        "goal": ep.object_category})
+    if DET_DIR:
+        _semantic_start(env)
     if MODE == "cover":
         import cover_nav
         _cover["team"] = cover_nav.Team()
@@ -171,46 +175,175 @@ def _on_target(agent, pts, sample=200):
     return float(np.mean((dist <= ON_TARGET_M) & (dy > -0.5) & (dy < 2.5)))
 
 
-DET_DIR = os.environ.get("CONAV_DET_DIR", "")   # per-detection records + crops (calibration data, train split only)
-CROPS_PER_EPISODE = 40
+DET_DIR = os.environ.get("CONAV_DET_DIR", "")   # per-detection records + crops (signal pilot, train split only)
+VIEWS_PER_EPISODE = 40              # crop pairs kept per episode, one per (robot, instance, viewpoint bin)
+SECTOR_DEG, RING_M = 30, 1.0        # viewpoint bin: bearing from the instance to the robot x distance (PILOT-SIGNALS 4.1)
+CAMERA_HEIGHT_M = 0.88              # Co-NavGPT2's sensor height: floor = camera y - this
+STRUCTURE = {"wall", "floor", "ceiling", "unknown", "misc", "", "object", "objects", "void", "stairs", "door frame"}
+_sem = {"ok": False}                # the scene's annotated objects (habitat semantic scene), per episode
 
 
-def _log_detection(agent, frac, conf, xyxy, image, depth, mask):
+def _world(agent, pts):
+    """Open3D frame of `agent` (Co-NavGPT2's object_pcd) -> habitat world frame, as VLM_Agent.act()."""
+    return np.asarray(pts, dtype=np.float64).reshape(-1, 3) @ (agent.init_sim_rotation @ _RX.T).T + agent.init_agent_position
+
+
+def _semantic_start(env):
+    """Index the scene's annotated objects (box centre, half size, category) and find each goal object among them.
+    Falls back (ok=False) when the semantic scene does not load or does not line up with the episode's goals; the
+    pilot then labels by goal view points only (PILOT-SIGNALS.md section 3)."""
+    _sem.clear()
+    _sem.update(ok=False, n=0, goal_offset_m=None, goal_ids=[], goal_sizes=[], error=None)
+    try:
+        objs = [o for o in env.sim.semantic_annotations().objects if o is not None]
+        keep = []
+        for o in objs:
+            name = o.category.name().strip().lower() if o.category is not None else ""
+            size = np.asarray(o.aabb.sizes, dtype=np.float64)
+            if name in STRUCTURE or not np.all(np.isfinite(size)) or size.max() > 5.0 or size.max() <= 0:
+                continue
+            keep.append((str(o.id), name, np.asarray(o.aabb.center, dtype=np.float64), size / 2))
+        _sem["n"] = len(keep)
+        if not keep:
+            _sem["error"] = f"no usable semantic objects ({len(objs)} raw)"
+            return
+        _sem.update(ids=[k[0] for k in keep], cats=[k[1] for k in keep], centre=np.stack([k[2] for k in keep]),
+                    half=np.stack([k[3] for k in keep]))
+        _sem["volume"] = np.prod(2 * _sem["half"], axis=1)
+        offsets = []
+        for g in env.current_episode.goals:
+            d = np.linalg.norm(_sem["centre"] - np.asarray(g.position, dtype=np.float64), axis=1)
+            j = int(np.argmin(d))
+            offsets.append(float(d[j]))
+            _sem["goal_ids"].append(_sem["ids"][j])
+            _sem["goal_sizes"].append([round(float(v), 3) for v in 2 * _sem["half"][j]])
+        _sem["goal_offset_m"] = round(float(np.median(offsets)), 3) if offsets else None
+        _sem["ok"] = bool(offsets) and _sem["goal_offset_m"] <= 0.5
+        if not _sem["ok"]:
+            _sem["error"] = f"goals do not line up with semantic boxes (median offset {_sem['goal_offset_m']} m)"
+    except Exception as e:                      # the pilot must never stop the run
+        _sem["error"] = f"{type(e).__name__}: {e}"[:200]
+
+
+def _instance(world_pts, sample=200):
+    """Annotated object most of these world points fall in (smallest containing box per point, 10 cm slack): its id,
+    category and share of the points; (None, None, share) when no object holds at least 30% of them."""
+    if not _sem.get("ok") or len(world_pts) == 0:
+        return None, None, 0.0
+    p = world_pts if len(world_pts) <= sample else world_pts[np.linspace(0, len(world_pts) - 1, sample).astype(int)]
+    inside = np.all(np.abs(p[:, None, :] - _sem["centre"][None]) <= _sem["half"][None] + 0.1, axis=2)   # (points, objs)
+    vol = np.where(inside, _sem["volume"][None], np.inf)
+    has = inside.any(axis=1)
+    if not has.any():
+        return None, None, 0.0
+    ids, counts = np.unique(np.argmin(vol[has], axis=1), return_counts=True)
+    j, share = int(ids[np.argmax(counts)]), float(counts.max()) / len(p)
+    if share < 0.3:
+        return None, None, round(share, 3)
+    return _sem["ids"][j], _sem["cats"][j], round(share, 3)
+
+
+def _crop(image, xyxy, margin):
+    import cv2
+
+    h, w = image.shape[:2]
+    x0, y0, x1, y1 = [int(v) for v in xyxy]
+    mx, my = int((x1 - x0) * margin), int((y1 - y0) * margin)
+    patch = image[max(y0 - my, 0):min(y1 + my, h), max(x0 - mx, 0):min(x1 + mx, w)]
+    if not patch.size:
+        return None
+    scale = 336.0 / max(patch.shape[:2])
+    if scale < 1:
+        patch = cv2.resize(patch, (int(patch.shape[1] * scale), int(patch.shape[0] * scale)))
+    return patch
+
+
+def _log_detection(agent, frac, conf, xyxy, image, depth, mask, camera_pts):
     import cv2
 
     os.makedirs(DET_DIR, exist_ok=True)
     episode = _state["episodes"] + 1
     s = _gt["agents"][agent.agent_id]
+    world = _world(agent, camera_pts)
+    centroid = np.median(world, axis=0)
+    lo, hi = np.percentile(world, [5, 95], axis=0)
+    cam = _world(agent, agent.camera_position)[0]
+    floor_y = cam[1] - CAMERA_HEIGHT_M
+    inst, cat, share = _instance(world)
+    # viewpoint bin: bearing from the instance (or, unmatched, its 1 m cell) to the robot, and distance ring
+    key = inst if inst is not None else f"u{int(np.floor(centroid[0]))}_{int(np.floor(centroid[2]))}"
+    dx, dz = cam[0] - centroid[0], cam[2] - centroid[2]
+    view_bin = (int(np.degrees(np.arctan2(dz, dx)) % 360 // SECTOR_DEG), int(np.hypot(dx, dz) // RING_M))
+    view = (agent.agent_id, key, view_bin)
     crop = None
-    if s["crops"] < CROPS_PER_EPISODE:
-        h, w = image.shape[:2]
-        x0, y0, x1, y1 = [int(v) for v in xyxy]
-        mx, my = (x1 - x0) // 5, (y1 - y0) // 5
-        patch = image[max(y0 - my, 0):min(y1 + my, h), max(x0 - mx, 0):min(x1 + mx, w)]
-        if patch.size:
-            scale = 224.0 / max(patch.shape[:2])
-            if scale < 1:
-                patch = cv2.resize(patch, (int(patch.shape[1] * scale), int(patch.shape[0] * scale)))
-            crop = f"ep{episode:04d}_r{agent.agent_id}_s{agent.l_step:03d}_{s['crops']:02d}.jpg"
-            cv2.imwrite(os.path.join(DET_DIR, crop), patch, [cv2.IMWRITE_JPEG_QUALITY, 85])
-            s["crops"] += 1
+    if view not in s["views"] and len(_gt["views"]) < VIEWS_PER_EPISODE:
+        tight, context = _crop(image, xyxy, 0.2), _crop(image, xyxy, 1.0)
+        if tight is not None and context is not None:
+            crop = f"ep{episode:04d}_r{agent.agent_id}_s{agent.l_step:03d}_{len(_gt['views']):02d}"
+            cv2.imwrite(os.path.join(DET_DIR, crop + "_t.jpg"), tight, [cv2.IMWRITE_JPEG_QUALITY, 90])
+            cv2.imwrite(os.path.join(DET_DIR, crop + "_c.jpg"), context, [cv2.IMWRITE_JPEG_QUALITY, 90])
+            s["views"].add(view)
+            _gt["views"].append(view)
     d = np.asarray(depth)[np.asarray(mask, bool)] if mask is not None else np.array([])
-    rec = {"episode": episode, "robot": agent.agent_id, "step": int(agent.l_step), "conf": round(conf, 4),
+    ep = _gt["episode"]
+    rec = {"episode": episode, "scene": ep["scene"], "episode_id": ep["episode_id"], "goal": ep["goal"],
+           "robot": agent.agent_id, "step": int(agent.l_step), "conf": round(conf, 4),
            "xyxy": [round(float(v), 1) for v in xyxy], "depth_median": round(float(np.median(d)), 3) if d.size else None,
-           "mask_px": int(d.size), "on_target": round(frac, 3), "crop": crop}
+           "mask_px": int(d.size), "n_points": int(len(world)), "on_target": round(frac, 3),
+           "centroid": [round(float(v), 3) for v in centroid], "extent": [round(float(v), 3) for v in hi - lo],
+           "bottom_above_floor": round(float(lo[1] - floor_y), 3), "robot_pos": [round(float(v), 3) for v in cam],
+           "instance": inst, "instance_cat": cat, "instance_share": share,
+           "is_goal_instance": (inst in _sem.get("goal_ids", [])) if inst is not None else None,
+           "view_bin": list(view_bin), "crop": crop}
     with open(os.path.join(DET_DIR, "detections.jsonl"), "a") as f:
         f.write(json.dumps(rec) + "\n")
+
+
+def actions_taken(agents, actions):
+    """Signal pilot: the step each robot first sets found_goal, and every STOP with the instance it was on (the
+    object points near the robot's nearest goal point, as Co-NavGPT2 navigates to). Reads only."""
+    if not DET_DIR:
+        return
+    for i, a in enumerate(agents):
+        s = _gt["agents"].setdefault(a.agent_id, _agent_stats())
+        if a.found_goal and s["found_goal_step"] is None:
+            s["found_goal_step"] = int(a.l_step)
+        if actions[i] == 0 and s["stop"] is None:
+            stop = {"step": int(a.l_step), "robot_pos": [round(float(v), 3) for v in _world(a, a.camera_position)[0]]}
+            try:
+                pts = np.asarray(a.object_pcd.points)
+                near = getattr(a, "nearest_point", None)
+                if len(pts) and near is not None:
+                    pts = pts[np.linalg.norm(pts - np.asarray(near), axis=1) <= 0.5]
+                    world = _world(a, pts)
+                    inst, cat, share = _instance(world)
+                    stop.update(target=[round(float(v), 3) for v in _world(a, near)[0]], instance=inst,
+                                instance_cat=cat, instance_share=share,
+                                is_goal_instance=(inst in _sem.get("goal_ids", [])) if inst is not None else None,
+                                on_target=round(_on_target(a, pts), 3) if len(pts) else None)
+            except Exception as e:
+                stop["error"] = f"{type(e).__name__}: {e}"[:200]
+            s["stop"] = stop
+
+
+def _agent_stats():
+    return {"det_true": 0, "det_false": 0, "first_det_step": None, "first_det_true": None, "first_false_step": None,
+            "views": set(), "found_goal_step": None, "stop": None}
 
 
 def keep_detection(agent, camera_object_pcd, conf=None, xyxy=None, image=None, depth=None, mask=None):
     """Called for every target-class detection before Co-NavGPT2 adds it to agent.object_pcd; returns whether to add."""
     frac = _on_target(agent, np.asarray(camera_object_pcd.points))
     on = frac >= 0.5
-    s = _gt["agents"].setdefault(agent.agent_id, {"det_true": 0, "det_false": 0, "first_det_step": None,
-                                                   "first_det_true": None, "first_false_step": None, "crops": 0})
+    s = _gt["agents"].setdefault(agent.agent_id, _agent_stats())
     s["det_true" if on else "det_false"] += 1
     if DET_DIR and conf is not None and image is not None:
-        _log_detection(agent, frac, conf, xyxy, image, depth, mask)
+        try:                       # the pilot's logging must never stop the run
+            _log_detection(agent, frac, conf, xyxy, image, depth, mask, np.asarray(camera_object_pcd.points))
+        except Exception as e:
+            _gt["log_errors"] = _gt.get("log_errors", 0) + 1
+            if _gt["log_errors"] <= 3:
+                print("DET LOG ERROR", type(e).__name__, e, flush=True)
     if s["first_det_step"] is None:
         s.update(first_det_step=int(agent.l_step), first_det_true=bool(on))
     if not on and s["first_false_step"] is None:
@@ -239,7 +372,7 @@ def cover_step(agents, obstacle_map, explored_map, top_view_map, map_process, po
 def _diagnostics(agents):
     out = []
     for a in agents:
-        s = {k: v for k, v in _gt["agents"].get(a.agent_id, {}).items() if k != "crops"}
+        s = {k: v for k, v in _gt["agents"].get(a.agent_id, {}).items() if k != "views"}
         pts = np.asarray(a.object_pcd.points)
         s.update(found_goal=bool(a.found_goal), object_points=int(len(pts)),
                  object_on_target=round(_on_target(a, pts, sample=500), 3) if len(pts) else None)
@@ -269,6 +402,12 @@ def episode_end(env, metrics, count, agents, args):
         record["cover"] = dict(team.stats, ablate=sorted(__import__("cover_nav").ABLATE), hypotheses=[
             {"id": h.id, "status": h.status, "p": round(h.p, 3), "n_det": h.n_det, "n_neg": h.n_neg, "n_vlm": h.n_vlm,
              "on_target": round(_on_target(agents[0], h.pts), 3)} for h in team.hyps])
+    if DET_DIR:
+        record["pilot"] = {"semantic_ok": _sem.get("ok"), "semantic_objects": _sem.get("n"),
+                           "goal_offset_m": _sem.get("goal_offset_m"), "goal_instances": _sem.get("goal_ids"),
+                           "goal_sizes": _sem.get("goal_sizes"),
+                           "semantic_error": _sem.get("error"), "views": len(_gt.get("views", [])),
+                           "log_errors": _gt.get("log_errors", 0)}
     _state.update(start=now, calls=0, episodes=_state["episodes"] + 1)
     with open(LOG, "a") as f:
         f.write(json.dumps(record) + "\n")

@@ -68,15 +68,38 @@ def main():
           "episodes:", sorted(p.name for p in episodes.glob("*")))
 
 
+def episodes_and_configs(auth, scenes, cache):
+    """ObjectNav HM3D v2 episodes (all splits) and the val semantic configs (the annotated scene-dataset config)."""
+    cache.mkdir(parents=True, exist_ok=True)
+    name = "hm3d-val-semantic-configs-v0.2.tar"
+    fetch(MATTERPORT + name, cache / name, auth)
+    with tarfile.open(cache / name) as tar:
+        tar.extractall(scenes, filter="data")
+    episodes = ROOT / "datasets/objectnav/hm3d/v2"
+    if not (episodes / "train").exists():
+        fetch(EPISODES, cache / "objectnav_hm3d_v2.zip")
+        episodes.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(cache / "objectnav_hm3d_v2.zip") as z:
+            z.extractall(episodes.parent)
+        unpacked = episodes.parent / "objectnav_hm3d_v2"
+        if unpacked.exists() and not episodes.exists():
+            unpacked.rename(episodes)
+    return episodes
+
+
 def train_subset(count):
-    """Development scenes from the TRAIN split (never val): the first `count` scenes with semantic annotations, streamed
-    from the train archives, extracted under hm3d_v0.2/train/, stopping as soon as those scenes are complete."""
+    """Development scenes from the TRAIN split (never val): the first `count` scenes that have both semantic
+    annotations and ObjectNav train episodes, streamed from the train archives, extracted under hm3d_v0.2/train/,
+    stopping as soon as those scenes are complete. Fetches the episodes and the semantic configs first."""
     auth = (os.environ.pop("MATTERPORT_TOKEN_ID", ""), os.environ.pop("MATTERPORT_TOKEN_SECRET", ""))
     if not all(auth):
         raise SystemExit("MATTERPORT_TOKEN_ID / MATTERPORT_TOKEN_SECRET not set")
     scenes = ROOT / "scene_datasets/hm3d_v0.2"
     target = scenes / "train"
     target.mkdir(parents=True, exist_ok=True)
+    episodes = episodes_and_configs(auth, scenes, ROOT / "downloads")
+    with_episodes = {p.name[:-len(".json.gz")] for p in (episodes / "train/content").glob("*.json.gz")}
+    print("TRAIN SCENES WITH EPISODES", len(with_episodes), flush=True)
 
     def stream(name, keep, dest, pick=None):
         chosen = []
@@ -86,7 +109,8 @@ def train_subset(count):
                 for member in tar:
                     parts = member.name.lstrip("./").split("/")
                     top = parts[0] if parts else ""
-                    if pick is not None and top not in chosen and len(parts) > 1 and top[:5].isdigit():
+                    if (pick is not None and top not in chosen and len(parts) > 1 and top[:5].isdigit()
+                            and top.split("-", 1)[-1] in with_episodes):
                         if len(chosen) >= pick:
                             break
                         chosen.append(top)
@@ -96,7 +120,9 @@ def train_subset(count):
 
     stream("hm3d-train-semantic-configs-v0.2.tar", lambda top, chosen: True, scenes)
     chosen = stream("hm3d-train-semantic-annots-v0.2.tar", lambda top, chosen: top in chosen, target, pick=count)
-    print("TRAIN SCENES", " ".join(chosen), flush=True)
+    print("TRAIN SCENES", len(chosen), " ".join(chosen), flush=True)
+    if not chosen:
+        raise SystemExit("TRAIN SUBSET: no annotated train scene with ObjectNav episodes found in the archive")
     wanted = set(chosen)
     seen = set()
 

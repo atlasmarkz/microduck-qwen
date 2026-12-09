@@ -243,7 +243,15 @@ def start_download():
                              "MATTERPORT_TOKEN_SECRET to this notebook (Add-ons > Secrets)")
     TOKEN.clear()
     sh("python3 -m pip install -q requests", f"{WORK}/pip-requests.log")   # before the agent-side installs
-    dl = subprocess.Popen(["python3", "-u", "experiments/habitat/hm3d_download.py"], cwd=REPO, env=child,
+    r = JOB.get("run", {})
+    if r.get("split") == "dev":
+        # signal pilot (PILOT-SIGNALS.md): train-derived dev split, never val: the first `dev_scenes` annotated train
+        # scenes with ObjectNav episodes, `dev_per_scene` episodes each (seed 0)
+        cmd = (f"python3 -u experiments/habitat/hm3d_download.py --train-subset {int(r.get('dev_scenes', 40))} && "
+               f"python3 -u experiments/habitat/make_dev_split.py {int(r.get('dev_per_scene', 4))} 0")
+    else:
+        cmd = "python3 -u experiments/habitat/hm3d_download.py"
+    dl = subprocess.Popen(["bash", "-c", cmd], cwd=REPO, env=child,
                           stdout=open(f"{WORK}/hm3d-download.log", "w"), stderr=subprocess.STDOUT)
     del child
     return dl
@@ -267,7 +275,9 @@ def run(dl):
            f"{' '.join(r.get('scenes', []))} > {WORK}/par.log 2>&1")
     t0 = time.time()
     p = subprocess.Popen(["bash", "-c", cmd], env=env, start_new_session=True)
-    deadline = START + 3600 * float(JOB.get("deadline_h", 11.3))
+    # the signal pilot scores its crops after the run on the same Qwen server: that time is kept free
+    score = bool(r.get("env", {}).get("CONAV_DET"))
+    deadline = START + 3600 * (float(JOB.get("deadline_h", 11.3)) - (float(r.get("score_h", 2.0)) if score else 0))
     while p.poll() is None:
         if time.time() > deadline:
             os.killpg(p.pid, signal.SIGTERM)
@@ -288,6 +298,12 @@ def run(dl):
         summary["mean_wall_s"] = sum(e["wall_s"] for e in eps) / len(eps)
     summary["errors"] = sh(f"grep -il 'Traceback\\|out of memory\\|Killed' {out}/part-*.log", check=False) or None
     log("RUN DONE", {k: summary.get(k) for k in ("episodes", "sr_0.2", "mean_wall_s", "errors")})
+    if score and eps:
+        t0 = time.time()
+        sh(f"python3 -u {REPO}/experiments/habitat/score_crops.py {out} "
+           f"--deadline {START + 3600 * float(JOB.get('deadline_h', 11.3)) - 600:.0f}", f"{WORK}/score.log", check=False)
+        log(sh(f"tail -3 {WORK}/score.log", check=False))
+        phase("score", t0)
     if not eps:
         # a non-zero exit marks the Kaggle version as failed (outputs are still saved); mcoco100a-1 ran no episode
         # and was shown as COMPLETE

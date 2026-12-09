@@ -76,7 +76,8 @@ def make_job(a, platform, out_root):
     if a.mode == "run":
         job["run"] = {"split": a.split, "agents": a.agents, "P": a.P, "planner": a.planner,
                       "scenes": [s for s in (a.scenes or "").split(",") if s], "max_episodes": a.max_episodes,
-                      "env": dict(kv.split("=", 1) for kv in a.env)}
+                      "env": dict(kv.split("=", 1) for kv in a.env),
+                      "dev_scenes": a.dev_scenes, "dev_per_scene": a.dev_per_scene, "score_h": a.score_h}
     return job
 
 
@@ -131,6 +132,9 @@ def main():
     p.add_argument("--env", nargs="*", action="extend", default=[],
                    help="extra KEY=VALUE for the run (e.g. CONAV_SEED=0); may be repeated")
     p.add_argument("--deadline-h", type=float, default=11.3)
+    p.add_argument("--dev-scenes", type=int, default=40, help="split dev: annotated train scenes (signal pilot)")
+    p.add_argument("--dev-per-scene", type=int, default=4, help="split dev: episodes per scene (seed 0)")
+    p.add_argument("--score-h", type=float, default=2.0, help="CONAV_DET=1: hours kept for scoring the crops")
     p.add_argument("--force", action="store_true", help="push even if the worker has a queued or running version")
     a = p.parse_args()
     kernel = f"{username()}/conav-{a.worker}"

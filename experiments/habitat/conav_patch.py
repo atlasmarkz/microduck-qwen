@@ -65,6 +65,9 @@ PATCHES = {
         ("goal_frontiers = chat_utils.chat_with_gpt4v(message)",
          "goal_frontiers = conav_hooks.assign(message, chat_utils.chat_with_gpt4v, target_score, target_point_list, "
          "agent, obstacle_map, num_agents)"),
+        # signal pilot (CONAV_DET=1): which robot stopped, on what, and when each robot first set found_goal (reads only)
+        ("            observations = env.step(actions)\n",
+         "            conav_hooks.actions_taken(agent, actions)\n            observations = env.step(actions)\n"),
         ("        metrics = env.get_metrics()\n",
          "        metrics = env.get_metrics()\n        conav_hooks.episode_end(env, metrics, count_episodes, agent, args)\n"),
     ],
