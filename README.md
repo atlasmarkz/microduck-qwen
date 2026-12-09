@@ -73,25 +73,19 @@ Standard embodied-navigation protocols replace the project's earlier metrics: su
 
 **Table 2. Multi-robot cooperative ObjectNav, MuJoCo** (K = team size). All robots start in the start room and search for the one ball colour present in exactly one other room; the first robot to stop declares for the team. Every method uses the same frozen Qwen3-VL-4B + TR per robot and differs only in coordination. Dev columns: 3×3 rooms (house scale), first 10 valid development layouts (seeds from 125000). Held-out: 3×3 rooms, 32 layouts from seed 130000.
 
-| Method | Dev SR (%) ↑ | Dev SPL (%) ↑ | Dev MSPL (%) ↑ | Dev SoftSPL (%) ↑ | Dev SCT (%) ↑ | Makespan (s) ↓ | Redundancy ↓ | Inter-robot contacts ↓ | Held-out K=2 | K=3 | K=4 |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| *Reference* | | | | | | | | | | | |
-| Single Agent (K=1) | 40.0 | 28.8 | 28.8 | 39.8 | 17.4 | 142.7\* | – | – | - | n/a | n/a |
-| *No coordination* | | | | | | | | | | | |
-| Independent | 80.0 | 46.0 | 43.7 | 50.1 | 25.9 | 176.7 | 0.13 | 63 | - | - | - |
-| *Classical frontier allocation* | | | | | | | | | | | |
-| Greedy Frontier [1] | 70.0 | 42.7 | 40.7 | 47.6 | 25.4 | 160.7 | 0.16 | 198 | - | n/a | n/a |
-| Cost-Utility [2] ✓ | **100.0** | **63.8** | **60.3** | **63.8** | **39.1** | 152.7 | 0.13 | 123 | - | - | - |
-| Random Sampling [3] | 60.0 | 33.8 | 32.8 | 44.7 | 21.2 | 147.0 | 0.16 | 121 | - | n/a | n/a |
-| *Learning-based* | | | | | | | | | | | |
-| Multi-SemExp [4] ✓ | **100.0** | 54.7 | 51.3 | 54.7 | 33.2 | 198.1 | 0.12 | 77 | - | - | - |
-| *VLM-based* | | | | | | | | | | | |
-| Co-NavGPT [3] | 80.0 | 47.4 | 46.0 | 54.0 | 27.8 | 197.0 | 0.14 | 59 | - | n/a | n/a |
-| MCoCoNav [5] | 70.0 | 42.9 | 42.5 | 49.6 | 22.5 | 242.9 | 0.13 | 371 | - | n/a | n/a |
-| DM³-Nav [6] | 80.0 | 49.4 | 47.9 | 59.7 | 29.0 | **147.5** | **0.08** | **3** | - | n/a | n/a |
-| VLFM [7] | 80.0 | 49.5 | 47.6 | 49.5 | 27.2 | 160.2 | 0.17 | 272† | - | n/a | n/a |
-| *Ours* | | | | | | | | | | | |
-| **CoVer-Nav (Ours)**‡ | - | - | - | - | - | - | - | - | - | - | - |
+| Type | Method | Dev SR (%) ↑ | Dev SPL (%) ↑ | Dev MSPL (%) ↑ | Dev SoftSPL (%) ↑ | Dev SCT (%) ↑ | Makespan (s) ↓ | Redundancy ↓ | Inter-robot contacts ↓ | Held-out K=2 | K=3 | K=4 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Reference | Single Agent (K=1) | 40.0 | 28.8 | 28.8 | 39.8 | 17.4 | 142.7\* | – | – | - | n/a | n/a |
+| No coordination | Independent | 80.0 | 46.0 | 43.7 | 50.1 | 25.9 | 176.7 | 0.13 | 63 | - | - | - |
+| Frontier allocation | Greedy Frontier [1] | 70.0 | 42.7 | 40.7 | 47.6 | 25.4 | 160.7 | 0.16 | 198 | - | n/a | n/a |
+| | Cost-Utility [2] ✓ | **100.0** | **63.8** | **60.3** | **63.8** | **39.1** | 152.7 | 0.13 | 123 | - | - | - |
+| | Random Sampling [3] | 60.0 | 33.8 | 32.8 | 44.7 | 21.2 | 147.0 | 0.16 | 121 | - | n/a | n/a |
+| Learning-based | Multi-SemExp [4] ✓ | **100.0** | 54.7 | 51.3 | 54.7 | 33.2 | 198.1 | 0.12 | 77 | - | - | - |
+| VLM-based | Co-NavGPT [3] | 80.0 | 47.4 | 46.0 | 54.0 | 27.8 | 197.0 | 0.14 | 59 | - | n/a | n/a |
+| | MCoCoNav [5] | 70.0 | 42.9 | 42.5 | 49.6 | 22.5 | 242.9 | 0.13 | 371 | - | n/a | n/a |
+| | DM³-Nav [6] | 80.0 | 49.4 | 47.9 | 59.7 | 29.0 | **147.5** | **0.08** | **3** | - | n/a | n/a |
+| | VLFM [7] | 80.0 | 49.5 | 47.6 | 49.5 | 27.2 | 160.2 | 0.17 | 272† | - | n/a | n/a |
+| Ours | **CoVer-Nav (Ours)**‡ | - | - | - | - | - | - | - | - | - | - | - |
 
 <sub>MSPL: success weighted by makespan-normalised path length [6, 8]. SoftSPL: habitat's progress-weighted SPL (failed episodes count their progress). SCT: success weighted by completion time (Yokoyama et al. 2021), ideal time = shortest route at the duck's measured 0.12 m/s cruising speed; it is lower than SPL because legged robots also spend time turning, scanning and yielding. Makespan: simulated seconds to the team's declaration, mean over successful episodes (\*K=1: its 4 successes). Redundancy: overlap of the robots' visited 0.25 m cells. Inter-robot contacts: simulation steps with robot–robot contact, mean per episode (†VLFM: 9 episodes; one robot fell on layout 125006, which fails that episode). ✓: the two methods selected for K=3/4 by the pre-registered rule (team SR, then MSPL; Independent always runs). Baselines are re-implemented in the same harness with a shared frozen VLM (the original works use their own detectors/VLMs). n = 10 layouts per method, so dev differences are indicative only. The 2×2 pilot, where every K=2 method reached 100% SR, is archived in `experiments/benchmark-v1/multi/dev-select/`. Held-out runs wait for the multi-robot protocol to be frozen. ‡CoVer-Nav was developed on separate development layouts (125010–69), so its cells here stay empty until the design is frozen and run on these layouts. Latest development results (rounds 3–5, the same 30 layouts for every method): SR 28/30, MSPL 58.5, SoftSPL 63.6, SCT 36.2, against Multi-SemExp 27/30, 46.3 and Cost-Utility 24/30, 45.3; details in [FAILURE-ANALYSIS-3x3.md §6–9](experiments/benchmark-v1/multi/FAILURE-ANALYSIS-3x3.md).</sub>
 
@@ -108,21 +102,18 @@ Standard embodied-navigation protocols replace the project's earlier metrics: su
 
 **Table 3. CoVer-Nav main table: multi-robot ObjectNav on HM3D v0.2 val, 2 robots** (the paper's main comparison). Success: STOP within 0.2 m of a goal view point, the distance of the official multi-robot rows. † numbers cited from the papers; the other rows are our runs with the same frozen Qwen3-VL-4B in place of each method's VLM.
 
-| Method | VLM | SR (%) ↑ | SPL (%) ↑ | SR@0.1 m (%) ↑ | DTG (m) ↓ | Wrong stops (%) ↓ | Timeouts (%) ↓ | VLM calls / episode | Episodes |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| *Classical and learning-based* | | | | | | | | | |
-| Greedy † [1] | – | 61.1 | 32.8 | – | – | – | – | – | 1000 |
-| Cost-Utility † [2] | – | 62.5 | 32.3 | – | – | – | – | – | 1000 |
-| Random Sampling † [3] | – | 63.6 | 33.6 | – | – | – | – | – | 1000 |
-| Multi-SemExp † [4] | – | 61.2 | 32.7 | – | – | – | – | – | 1000 |
-| *VLM-based* | | | | | | | | | |
-| Co-NavGPT † [3] | GPT-3.5 / GPT-4o | 66.1 / 66.6 | 33.1 / 36.8 | – | – | – | – | – | 1000 |
-| Co-NavGPT [3] (re-run) | Qwen3-VL-4B | 65.8 | 31.3 | 41.1 | 1.74 | 19.0 | 15.2 | 5.0 | 1000 |
-| MCoCoNav † [5] | GLM-4V-9B | 71.6\* | 38.7\* | – | – | – | – | – | 1000 |
-| MCoCoNav [5] (re-run) | Qwen3-VL-4B | - | - | - | - | - | - | - | 100‡ |
-| DM³-Nav † [6] | own | **74.6** | 38.2 | – | – | – | – | – | 1000 |
-| *Ours* | | | | | | | | | |
-| **CoVer-Nav (Ours)** | Qwen3-VL-4B | - | - | - | - | - | - | - | 1000 |
+| Type | Method | VLM | SR (%) ↑ | SPL (%) ↑ | SR@0.1 m (%) ↑ | DTG (m) ↓ | Wrong stops (%) ↓ | Timeouts (%) ↓ | VLM calls / episode | Episodes |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Classical / learning | Greedy † [1] | – | 61.1 | 32.8 | – | – | – | – | – | 1000 |
+| | Cost-Utility † [2] | – | 62.5 | 32.3 | – | – | – | – | – | 1000 |
+| | Random Sampling † [3] | – | 63.6 | 33.6 | – | – | – | – | – | 1000 |
+| | Multi-SemExp † [4] | – | 61.2 | 32.7 | – | – | – | – | – | 1000 |
+| VLM-based | Co-NavGPT † [3] | GPT-3.5 / GPT-4o | 66.1 / 66.6 | 33.1 / 36.8 | – | – | – | – | – | 1000 |
+| | Co-NavGPT [3] (re-run) | Qwen3-VL-4B | 65.8 | 31.3 | 41.1 | 1.74 | 19.0 | 15.2 | 5.0 | 1000 |
+| | MCoCoNav † [5] | GLM-4V-9B | 71.6\* | 38.7\* | – | – | – | – | – | 1000 |
+| | MCoCoNav [5] (re-run) | Qwen3-VL-4B | - | - | - | - | - | - | - | 100‡ |
+| | DM³-Nav † [6] | own | **74.6** | 38.2 | – | – | – | – | – | 1000 |
+| Ours | **CoVer-Nav (Ours)** | Qwen3-VL-4B | - | - | - | - | - | - | - | 1000 |
 
 <sub>Wrong stops: episodes that end with STOP before the step limit outside the success region (Co-NavGPT: median 2.6 m from the goal; in the 91 episodes with detection logs, 10 of 16 wrong stops followed a false detection), the failure CoVer-Nav's team verification targets. Timeouts: no STOP within 500 steps. Co-NavGPT re-run: 95% interval of SR ±2.9, SPL [29.5, 33.3]; its official GPT-3.5 row is within ±3 SR, the agreement we required before running other methods. \*MCoCoNav's own success measure (the first robot that finds the goal decides, by its predicted and ground-truth semantic maps; straight-line SPL) is not habitat's SUCCESS / SPL; our re-run records both. ‡MCoCoNav costs ~32 min per episode (Co-NavGPT 5.6 min), so it is run on a 100-episode subset stratified by goal category (`experiments/habitat/subsets/val-100-seed0.txt`), its own code and perception, with Co-NavGPT re-run on the same subset and platform as its anchor (Co-NavGPT, Colab run, on this subset: 63.0 / 29.3). DM³-Nav is cited with its detector difference noted. Status: MCoCoNav queued on Kaggle; CoVer-Nav's Habitat implementation is written and not yet run. Plan and checks: [experiments/PLAN-OURS-MULTI.md](experiments/PLAN-OURS-MULTI.md).</sub>
 
