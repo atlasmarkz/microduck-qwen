@@ -42,9 +42,18 @@ def sync(name):
 
 def watch(name, every, sync_min):
     """One thread per session, so a session whose executions hang cannot delay the others' keep-alive."""
-    last_sync = 0.0
+    last_sync, missing = 0.0, 0
     while True:
-        if f"[{name}]" not in colab("sessions", check=False, timeout=120):
+        try:
+            listing = colab("sessions", check=False, timeout=120)
+        except subprocess.TimeoutExpired:
+            listing = ""
+        # gone only when three listings in a row answer without it (one failed listing ended a live watch, 03:37)
+        if f"[{name}]" in listing:
+            missing = 0
+        elif "No active sessions" in listing or "] gpu-" in listing or "] cpu-" in listing:
+            missing += 1
+        if missing >= 3:
             print(stamp(), name, "SESSION GONE", flush=True)
             return
         state = "?"
