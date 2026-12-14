@@ -187,8 +187,12 @@ _sem = {"ok": False}                # the scene's annotated objects (habitat sem
 
 
 def _world(agent, pts):
-    """Open3D frame of `agent` (Co-NavGPT2's object_pcd) -> habitat world frame, as VLM_Agent.act()."""
-    return np.asarray(pts, dtype=np.float64).reshape(-1, 3) @ (agent.init_sim_rotation @ _RX.T).T + agent.init_agent_position
+    """Open3D frame of `agent` (Co-NavGPT2's object_pcd) -> habitat world frame. The Open3D origin is the camera at the
+    start pose, CAMERA_HEIGHT_M above the agent's start position (habitat's agent position is on the floor);
+    VLM_Agent.act() uses only x and z, so it leaves the height out (pilot-smoke2: every point 0.88 m low)."""
+    up = np.array([0.0, CAMERA_HEIGHT_M, 0.0])
+    return (np.asarray(pts, dtype=np.float64).reshape(-1, 3) @ (agent.init_sim_rotation @ _RX.T).T
+            + agent.init_agent_position + up)
 
 
 def _semantic_start(env):
@@ -196,7 +200,7 @@ def _semantic_start(env):
     Falls back (ok=False) when the semantic scene does not load or does not line up with the episode's goals; the
     pilot then labels by goal view points only (PILOT-SIGNALS.md section 3)."""
     _sem.clear()
-    _sem.update(ok=False, n=0, goal_offset_m=None, goal_ids=[], goal_sizes=[], error=None)
+    _sem.update(ok=False, n=0, goal_offset_m=None, goal_ids=[], goal_sizes=[], goal_centres=[], error=None)
     try:
         objs = [o for o in env.sim.semantic_annotations().objects if o is not None]
         keep = []
@@ -239,6 +243,7 @@ def _semantic_start(env):
         for j, _ in goal_j:
             _sem["goal_ids"].append(_sem["ids"][j])
             _sem["goal_sizes"].append([round(float(v), 3) for v in 2 * _sem["half"][j]])
+            _sem["goal_centres"].append([round(float(v), 3) for v in _sem["centre"][j]])
         # a view point is within about 1 m of its object; the box centre can be up to half the object's size further
         _sem["ok"] = best[1] <= 2.0
         if not _sem["ok"]:
@@ -428,7 +433,7 @@ def episode_end(env, metrics, count, agents, args):
         record["pilot"] = {"semantic_ok": _sem.get("ok"), "semantic_objects": _sem.get("n"),
                            "goal_offset_m": _sem.get("goal_offset_m"), "semantic_axes": _sem.get("axes"),
                            "axis_residuals": _sem.get("axis_residuals"), "goal_instances": _sem.get("goal_ids"),
-                           "goal_sizes": _sem.get("goal_sizes"),
+                           "goal_sizes": _sem.get("goal_sizes"), "goal_centres": _sem.get("goal_centres"),
                            "semantic_error": _sem.get("error"), "views": len(_gt.get("views", [])),
                            "log_errors": _gt.get("log_errors", 0)}
     _state.update(start=now, calls=0, episodes=_state["episodes"] + 1)
