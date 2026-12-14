@@ -19,6 +19,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kaggle_launch  # noqa: E402  (job_source, make_job: one job format for every platform)
@@ -109,11 +110,25 @@ def main():
         secrets = token_env() if a.mode == "run" else []
         job = kaggle_launch.make_job(a, "colab", OUT_ROOT)
         source = kaggle_launch.job_source(job)
-        print(colab("new", "-s", session, "--gpu", a.gpu, "--high-mem", timeout=900))
+        if f"[{session}]" not in colab("sessions", check=False):
+            try:
+                print(colab("new", "-s", session, "--gpu", a.gpu, "--high-mem", timeout=900))
+            except (Exception, SystemExit) as e:  # the VM can refuse TLS for a while after it is assigned
+                if f"[{session}]" not in colab("sessions", check=False):
+                    raise
+                print("new reported an error but the session exists; waiting for the VM:", str(e)[-200:])
         with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as f:
             f.write(source)
         try:
-            colab("upload", "-s", session, f.name, "/content/job.py", timeout=900)
+            for attempt in range(8):
+                try:
+                    colab("upload", "-s", session, f.name, "/content/job.py", timeout=900)
+                    break
+                except (Exception, SystemExit) as e:
+                    if attempt == 7:
+                        raise
+                    print("upload failed, retrying in 30 s:", str(e)[-200:])
+                    time.sleep(30)
         finally:
             os.unlink(f.name)
         print(exec_code(session, START.format(out=OUT_ROOT, name=a.name), env=secrets))
