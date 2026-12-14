@@ -68,7 +68,9 @@ START = """
 import os, subprocess
 env = dict(os.environ)
 os.makedirs("{out}", exist_ok=True)
-p = subprocess.Popen(["python3", "-u", "/content/job.py"], stdout=open("{out}/{name}.log", "w"),
+# below the kernel's priority, so the kernel keeps answering the keep-alive executions while the job saturates the VM
+# (pilot-dev160, 2026-12-14: executions hung during the 40-scene download and Colab pruned the session)
+p = subprocess.Popen(["nice", "-n", "10", "ionice", "-c2", "-n7", "python3", "-u", "/content/job.py"], stdout=open("{out}/{name}.log", "w"),
                      stderr=subprocess.STDOUT, env=env, start_new_session=True)
 for k in ("MATTERPORT_TOKEN_ID", "MATTERPORT_TOKEN_SECRET"):
     os.environ.pop(k, None)
