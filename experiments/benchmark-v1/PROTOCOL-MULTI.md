@@ -1,7 +1,9 @@
-# Benchmark protocol v1, section 6.1: multi-MicroDuck cooperative search — DRAFT (not frozen)
+# Benchmark protocol v1, section 6.1: multi-MicroDuck cooperative search
 
-Status: draft. To be reviewed with the user and frozen (sha256 recorded, committed) before any multi-agent held-out
-run. Design decisions behind it: `MULTIAGENT-DESIGN.md`. Scoring definitions reuse section 2 of `PROTOCOL.md` and
+Status: frozen 2026-12-15 for the baselines, before any multi-robot held-out episode was run (sha256 in
+`PROTOCOL-MULTI.sha256`). The project owner asked for the baselines to run first; CoVer-Nav (Ours) is not part of this
+version and is added by an amendment before its own held-out run, on the same layouts, platform and scorer.
+Design decisions behind it: `MULTIAGENT-DESIGN.md`. Scoring definitions reuse section 2 of `PROTOCOL.md` and
 AMENDMENT-1.
 
 ## 1. Task
@@ -51,11 +53,28 @@ layout), duck-duck and scene contact steps, messages, VLM calls, VLM queue time.
 ## 5. Statistics
 
 As section 5 of `PROTOCOL.md`: Wilson intervals for team SR, layout bootstrap for continuous metrics, paired tests on
-the same layouts with Holm correction across the K = 2 method family; 3 repeats per configuration, mean ± std.
+the same layouts with Holm correction across the K = 2 method family; 3 repeats per configuration, mean ± std. Numbers
+from fewer than 3 finished repeats are labelled with the repeats they come from.
 
 ## 6. Platform
 
-Proposed (to be agreed at the freeze): every multi-robot MuJoCo run, development and held-out, on the local native
+Every multi-robot MuJoCo run, development and held-out, on the local native
 Windows machine (RTX 3060), one episode at a time, at zero Colab compute units (Colab is reserved for the Habitat main
 study). WSL2 cannot be used: its D3D12 rendering is 5-15x slower and the 3 x 3 multi-robot cameras go stale
 (AMENDMENT-3, rendering-cost section). The development selection above ran on this platform.
+
+## 7. Freeze rules and execution
+
+- Runner: `scripts/pipelines/eval-multi-heldout.sh REPEAT`. All layouts 130000–130031 are valid, so the held-out set is
+  exactly these 32. They run in four groups of eight; every K <= 2 configuration finishes a group before the next group
+  starts, then K = 3/4 in the same way.
+- An interrupted group (machine switched off) is moved aside unscored and redone from its first layout; a finished group
+  is never re-run. A repeat is scored only after all of its 64 groups have finished.
+- Code: git tree of `microduck_qwen/` `e921881c899af93a25fbdc5ff52e816a1ea8fa13` (commit 972554d). The runner refuses any
+  other tree. Runs execute from a separate checkout so that development in the main one cannot change them.
+- Environment: `MICRODUCK_TERMINATION=1 MICRODUCK_MAP_ESCAPE=0 MICRODUCK_LEGALITY=0`, no adapter.
+- The development selection ran on commit d591904. Later changes to shared code act only for CoVer-Nav (its hooks are
+  no-ops for the other methods) or add metrics to the scorer.
+- K = 3 and K = 4 were checked for function only, on development layout 125070, before the freeze.
+- Each start writes a meta file with the protocol hash, code tree, commit, walker and Multi-SemExp policy hashes,
+  library versions and GPU.
