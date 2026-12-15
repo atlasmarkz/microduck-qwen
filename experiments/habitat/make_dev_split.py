@@ -21,6 +21,14 @@ per_scene, seed = int(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 0
 present = sorted(p.parent.name.split("-", 1)[1] for p in (root / "scene_datasets/hm3d_v0.2/train").glob("*/*.basis.glb"))
 if not present:
     raise SystemExit("no train scenes present")
+# a later pilot batch must not repeat a scene of an earlier one: DEV_EXCLUDE names a file of scene names (repo-relative)
+exclude = os.environ.get("DEV_EXCLUDE")
+if exclude:
+    repo = Path(__file__).resolve().parents[2]
+    taken = set((repo / exclude).read_text().split())
+    if taken & set(present):
+        raise SystemExit(f"DEV SPLIT OVERLAP with {exclude}: {sorted(taken & set(present))}")
+    print(f"DEV SPLIT disjoint from {exclude} ({len(taken)} scenes)")
 
 dev = episodes_root / "dev"
 (dev / "content").mkdir(parents=True, exist_ok=True)

@@ -246,9 +246,12 @@ def start_download():
     r = JOB.get("run", {})
     if r.get("split") == "dev":
         # signal pilot (PILOT-SIGNALS.md): train-derived dev split, never val: the first `dev_scenes` annotated train
-        # scenes with ObjectNav episodes, `dev_per_scene` episodes each (seed 0)
-        cmd = (f"python3 -u experiments/habitat/hm3d_download.py --train-subset {int(r.get('dev_scenes', 40))} && "
-               f"python3 -u experiments/habitat/make_dev_split.py {int(r.get('dev_per_scene', 4))} 0")
+        # scenes with ObjectNav episodes, `dev_per_scene` episodes each (seed 0); `dev_skip` skips the first scenes
+        # (a later batch), and `dev_exclude` (a scene list) makes the split fail if it repeats an earlier batch's scene
+        excl = f"DEV_EXCLUDE={r['dev_exclude']} " if r.get("dev_exclude") else ""
+        cmd = (f"python3 -u experiments/habitat/hm3d_download.py --train-subset {int(r.get('dev_scenes', 40))} "
+               f"{int(r.get('dev_skip', 0))} && "
+               f"{excl}python3 -u experiments/habitat/make_dev_split.py {int(r.get('dev_per_scene', 4))} 0")
     else:
         cmd = "python3 -u experiments/habitat/hm3d_download.py"
     dl = subprocess.Popen(["bash", "-c", cmd], cwd=REPO, env=child,

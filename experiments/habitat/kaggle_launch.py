@@ -77,7 +77,8 @@ def make_job(a, platform, out_root):
         job["run"] = {"split": a.split, "agents": a.agents, "P": a.P, "planner": a.planner,
                       "scenes": [s for s in (a.scenes or "").split(",") if s], "max_episodes": a.max_episodes,
                       "env": dict(kv.split("=", 1) for kv in a.env),
-                      "dev_scenes": a.dev_scenes, "dev_per_scene": a.dev_per_scene, "score_h": a.score_h}
+                      "dev_scenes": a.dev_scenes, "dev_per_scene": a.dev_per_scene, "score_h": a.score_h,
+                      "dev_skip": getattr(a, "dev_skip", 0), "dev_exclude": getattr(a, "dev_exclude", None)}
     return job
 
 

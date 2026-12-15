@@ -87,10 +87,12 @@ def episodes_and_configs(auth, scenes, cache):
     return episodes
 
 
-def train_subset(count):
+def train_subset(count, skip=0):
     """Development scenes from the TRAIN split (never val): the first `count` scenes that have both semantic
-    annotations and ObjectNav train episodes, streamed from the train archives, extracted under hm3d_v0.2/train/,
-    stopping as soon as those scenes are complete. Fetches the episodes and the semantic configs first."""
+    annotations and ObjectNav train episodes, after the first `skip` such scenes (archive order, so `skip` 40 gives
+    the next 40 scenes after the first pilot batch), streamed from the train archives, extracted under
+    hm3d_v0.2/train/, stopping as soon as those scenes are complete. Fetches the episodes and the semantic configs
+    first."""
     auth = (os.environ.pop("MATTERPORT_TOKEN_ID", ""), os.environ.pop("MATTERPORT_TOKEN_SECRET", ""))
     if not all(auth):
         raise SystemExit("MATTERPORT_TOKEN_ID / MATTERPORT_TOKEN_SECRET not set")
@@ -119,7 +121,8 @@ def train_subset(count):
         return chosen
 
     stream("hm3d-train-semantic-configs-v0.2.tar", lambda top, chosen: True, scenes)
-    chosen = stream("hm3d-train-semantic-annots-v0.2.tar", lambda top, chosen: top in chosen, target, pick=count)
+    chosen = stream("hm3d-train-semantic-annots-v0.2.tar", lambda top, chosen: top in chosen[skip:], target,
+                    pick=skip + count)[skip:]
     print("TRAIN SCENES", len(chosen), " ".join(chosen), flush=True)
     if not chosen:
         raise SystemExit("TRAIN SUBSET: no annotated train scene with ObjectNav episodes found in the archive")
@@ -148,6 +151,6 @@ def train_subset(count):
 if __name__ == "__main__":
     import sys
     if len(sys.argv) > 2 and sys.argv[1] == "--train-subset":
-        train_subset(int(sys.argv[2]))
+        train_subset(int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 0)
     else:
         main()

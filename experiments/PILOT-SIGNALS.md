@@ -1,7 +1,8 @@
 # Pilot: which signals tell a true goal from a false one? (preregistered diagnostic)
 
-Status: designed 2026-12-09, not run. The decision rules in section 5 are fixed before any pilot data is seen; a
-run that fails one is reported as failing it, and the rules are not moved afterwards.
+Status: designed 2026-12-09; batch 1 (160 episodes) run 2026-12-15; amendment 1 (second batch) in section 8. The
+decision rules in section 5 are fixed before any pilot data is seen; a run that fails one is reported as failing it,
+and the rules are not moved afterwards.
 
 ## 1. Why a diagnostic, not a method test
 
@@ -120,3 +121,30 @@ If one session is too short, the run is split into two sessions of 20 scenes wit
 It does not test any method and produces no main-table number. Its output is the measured signal matrix (D1, D2) and
 the anatomy of the stops (D3, D4) that the next method idea must start from; that idea goes through novelty check and
 review again before it is built.
+
+## 8. Amendment 1 (2026-12-15): a second batch of 40 train scenes
+
+**Why.** Section 5 sets a minimum sample, and below it the verdict is "insufficient". This file had no rule for
+extending the sample. An interim count on the first 36 of the 160 episodes (pilot-dev160) found 28 true instances,
+12 false instances and 4 stop-triggering false candidates. Projected to 160 episodes that gives about 53 false
+instances and 18 stop-triggering false candidates, both below the minimum (60 and 20).
+
+**What was seen before this amendment.** Only these counts, and the share of detections matched to an instance.
+No signal value, score, AUROC or correlation had been computed or looked at. The run's own SR (0.75 on 160
+episodes) was in the job log.
+
+**Change.**
+- Batch 2: the next 40 train scenes in archive order that have semantic annotations and ObjectNav episodes
+  (`--dev-skip 40`). The split fails if it repeats a batch-1 scene (`--dev-exclude
+  experiments/habitat/subsets/pilot-dev-scenes-1.txt`). 4 episodes per scene, seed 0: 160 more episodes, still
+  train only, no val episode touched.
+- Same agent, detector, logger, crop binning, scorer and prompts as batch 1.
+- The analysis pools both batches. Batch 1 is not analysed on its own before batch 2 is done.
+  - Totals: 320 episodes from 80 scenes.
+  - Bootstrap: over the 80 scenes.
+  - Out-of-fold evaluation: 5 folds of 16 scenes.
+  - Geometry typical ranges: from the annotations of the 80 scenes, still excluding the instance's own scene.
+  - Batch 1 alone may be reported as a secondary, descriptive line.
+- Unchanged: the minimum sample, Rules 1 and 2 with their thresholds, and every signal definition.
+- This is the only extension. If the pooled 320 episodes are still below the minimum, the verdict is
+  "insufficient", and no further batch is added under this preregistration.

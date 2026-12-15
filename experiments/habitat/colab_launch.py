@@ -104,6 +104,8 @@ def main():
     p.add_argument("--deadline-h", type=float, default=11.3)
     p.add_argument("--dev-scenes", type=int, default=40)
     p.add_argument("--dev-per-scene", type=int, default=4)
+    p.add_argument("--dev-skip", type=int, default=0, help="skip the first N annotated train scenes (a later batch)")
+    p.add_argument("--dev-exclude", help="repo-relative scene list the dev split must not repeat")
     p.add_argument("--score-h", type=float, default=2.0)
     p.add_argument("--gpu", default="T4")
     a = p.parse_args()
