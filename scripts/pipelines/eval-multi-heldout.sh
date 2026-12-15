@@ -48,18 +48,18 @@ PYEOF
 
 failed=0
 run_block() {  # "K method" ...
-  local seed entry out status
+  local seed entry out status k method
   for seed in 130000 130008 130016 130024; do
     for entry in "$@"; do
-      set -- $entry
-      out="$root/$2-k$1-$seed"
+      read -r k method <<< "$entry"   # not `set --`: that would overwrite the list the next seed loops over
+      out="$root/$method-k$k-$seed"
       [ -f "$out/DONE" ] && continue
-      [ -d "$out" ] && mv "$out" "$root/partial-$2-k$1-$seed-$(date +%s)"
-      "$PY" -X utf8 -u -m microduck_qwen.team_run --ducks "$1" --arm "$2" --seeds "$seed" --count 8 --world 3 3 \
+      [ -d "$out" ] && mv "$out" "$root/partial-$method-k$k-$seed-$(date +%s)"
+      "$PY" -X utf8 -u -m microduck_qwen.team_run --ducks "$k" --arm "$method" --seeds "$seed" --count 8 --world 3 3 \
         --output "$out" --port "$PORT" > "$out.log" 2>&1
       status=$?
       if [ $status -eq 0 ]; then touch "$out/DONE"; else failed=$((failed + 1)); fi
-      echo "$(date '+%m-%d %H:%M') $2-k$1-$seed exit $status"
+      echo "$(date '+%m-%d %H:%M') $method-k$k-$seed exit $status"
     done
   done
 }
