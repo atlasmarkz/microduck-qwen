@@ -125,6 +125,18 @@ def main():
         cx, cy = to_px(target["x"], target["y"])
         draw.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], outline=(220, 30, 30), width=2)
 
+    # The map's few small marks (balls, tracks, target ring) lose their colours in an adaptive palette: reserve them.
+    reserved = {(220, 30, 30), (200, 170, 110), *TRAIL[:ducks]}
+    reserved |= {tuple(int(255 * c) for c in o.get("rgba", [0.5, 0.5, 0.5, 1])[:3]) for o in scene["objects"].values()}
+
+    def to_palette(canvas):
+        count = args.colors - len(reserved)
+        flat = canvas.quantize(colors=count).getpalette()[:3 * count]
+        flat += [c for rgb in sorted(reserved) for c in rgb]
+        holder = Image.new("P", (1, 1))
+        holder.putpalette(flat + flat[:3] * (256 - len(flat) // 3))
+        return canvas.quantize(palette=holder, dither=Image.Dither.NONE)
+
     font, small, bold = load_font(15), load_font(13), load_font(17, bold=True)
     width = panel_w + map_px
     height = header + max(map_px, panel_h * ducks)
@@ -168,7 +180,9 @@ def main():
             tdraw.line([cx, cy, cx + 12 * math.cos(yaw), cy - 12 * math.sin(yaw)], fill=(20, 20, 20), width=2)
         canvas.paste(top, (panel_w, header))
         hdraw = ImageDraw.Draw(canvas)
-        title = f"{args.label or team['arm']}  ·  {ducks} MicroDucks  ·  dev layout {args.episode.name.split('-')[-1]}"
+        layout = args.episode.name.split("-")[-1]
+        split = "held-out" if int(layout) >= 130000 else "dev"  # PROTOCOL-MULTI.md section 4
+        title = f"{args.label or team['arm']}  ·  {ducks} MicroDuck{'s' if ducks > 1 else ''}  ·  {split} layout {layout}"
         hdraw.text((10, 6), title, fill=(20, 20, 30), font=bold)
         hdraw.text((10, 32), f"“{team['instruction']}”   target: {team['color']} ball (red ring)", fill=(60, 60, 70), font=font)
         hdraw.text((width - 150, 8), f"sim {t - start:5.1f} s  ×{args.speed:g}", fill=(60, 60, 70), font=font)
@@ -180,7 +194,7 @@ def main():
             hdraw.rectangle([panel_w + 10, header + 8, panel_w + 20 + 9 * len(banner), header + 34], fill=(255, 255, 255),
                             outline=(30, 30, 30))
             hdraw.text((panel_w + 16, header + 11), banner, fill=(20, 20, 30), font=font)
-        frames.append(canvas.convert("P", palette=Image.ADAPTIVE, colors=args.colors))
+        frames.append(to_palette(canvas))
         stamps.append(t)
         t += args.speed / args.fps
     duration = int(1000 / args.fps)
