@@ -1,6 +1,7 @@
 # Pilot: which signals tell a true goal from a false one? (preregistered diagnostic)
 
-Status: designed 2026-12-09; batch 1 (160 episodes) run 2026-12-15; amendment 1 (second batch) in section 8. The
+Status: designed 2026-12-09; both batches (160 + 160 episodes, amendment 1 in section 8) run and analysed 2026-12-15.
+**Result: Rule 1 falls in the "decide with the user" band (AUROC 0.738); Rule 2 fails.** See section 9. The
 decision rules in section 5 are fixed before any pilot data is seen; a run that fails one is reported as failing it,
 and the rules are not moved afterwards.
 
@@ -148,3 +149,36 @@ episodes) was in the job log.
 - Unchanged: the minimum sample, Rules 1 and 2 with their thresholds, and every signal definition.
 - This is the only extension. If the pooled 320 episodes are still below the minimum, the verdict is
   "insufficient", and no further batch is added under this preregistration.
+
+## 9. Results (2026-12-15)
+
+Full report: [habitat/results/pilot-signals-report.md](habitat/results/pilot-signals-report.md), written by
+`habitat/analyze_signals.py` on the pooled batches. 320 episodes, 80 scenes, 3531 detections, 0 run errors. The sample is above the
+minimum: 361 instances (227 true, 134 false), 261 stops, 46 of them in failed episodes, 37 of those labelled false.
+
+**Preregistered verdicts**
+- **Rule 1: between the thresholds.** Out-of-fold combined AUROC 0.738 (95% CI 0.669-0.805): neither "build" (0.80) nor
+  "stop" (below 0.70).
+- **Rule 2: fails.** rho(c) - rho(d) is 0.018 (CI -0.315 to 0.392) for true and -0.113 (CI -0.433 to 0.264) for false
+  instances, so no multi-robot verification claim is made. Only 27 and 23 cross-robot pairs exist: this is a lack of
+  evidence for the claim, not evidence that a second robot adds nothing.
+
+**Descriptive**
+- The best single signal is geometry (size, 0.724). The best VLM signal is the plain yes/no probability (0.660); the
+  contrastive margin (0.622-0.642) is no better.
+- D3: rejecting the 10% of stops with the lowest score catches 46% of the 46 wrong stops and loses 2% of the good ones;
+  rejecting 20% catches 57% and loses 12%.
+- D4: 14% of instances and 15% of stop candidates were seen by both robots.
+- D5: the two labels agree on 70% of the semantically matched instances.
+
+**Exploratory (chosen after seeing the results; not part of any verdict)**
+- The label decides the side of the thresholds: 122 of 361 instances have conflicting labels, and the combined AUROC is
+  0.680 (0.611-0.746) with the view-point label and 0.809 (0.713-0.888) on the instances where both labels agree (easier
+  cases, so probably too high). The disputed labels were not checked by eye.
+- SR on these episodes is 66.9%: 106 failures, 60 of them timeouts and 46 wrong stops. Catching wrong stops at the 10% point
+  would add at most about 5 SR points, and only if every caught episode then succeeded.
+- In 59 of the 60 timeouts neither robot had a single accepted detection of the goal class. Co-NavGPT2 accepts a detection
+  only above confidence 0.85 (0.5 for plants). tv_monitor times out in 23 of 48 episodes, the other classes in 37 of 272.
+  Weaker detections and trajectories were not logged, so whether the goal had been in view is unknown.
+
+**Consequence.** Stop-time verification is not carried forward as the paper's main claim. The next method is not decided.

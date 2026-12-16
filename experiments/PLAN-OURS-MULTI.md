@@ -4,6 +4,16 @@ Goal: a paper claiming that **our multi-robot method beats existing multi-robot 
 ObjectNav, with the same small open VLM and the same perception.** Constraints from the user: no extra compute units;
 MCoCoNav is included; baseline numbers must be checked against the official ones.
 
+> **Update 2026-12-16: the method in section 2 is under redesign; sections 1-5 below are the plan as of 2026-12-08.**
+> - CoVer-Nav v1 did not beat Co-NavGPT on the 100-episode val subset (both on Kaggle, Qwen3-VL-4B): SR 63.0 / SPL 28.5 against
+>   71.0 / 33.0, exact McNemar p = 0.17. It had fewer wrong stops (15 against 20) but more timeouts (22 against 9).
+> - The signal pilot on train scenes does not support verification by a second robot as a claim, and leaves stop-time
+>   verification undecided ([PILOT-SIGNALS.md](PILOT-SIGNALS.md) section 9).
+> - MCoCoNav (step 7b) is done on the 100-episode subset instead of 360 episodes: SR 65.0 / SPL 33.5, against 71.0 / 33.0 for
+>   Co-NavGPT on the same episodes (p = 0.41). 34 of its episodes ran on Kaggle and 66 on Colab, so the same-platform rule of
+>   section 4 holds for the first 34 only. No full val is planned at 20 min per episode.
+> - Records: [habitat/results](habitat/results/README.md).
+
 ## 1. Evidence: where existing multi-robot methods fail
 
 | Source (HM3D v0.2, 2 robots, val 1000 episodes) | Predicted segmentation SR / SPL | Ground-truth segmentation SR / SPL |

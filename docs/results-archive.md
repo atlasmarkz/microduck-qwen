@@ -6,6 +6,8 @@ the project's earlier progress table and its earlier, non-standard metrics, kept
 
 ## Habitat benchmark progress table (HM3D v0.2), as of 2026-12-08
 
+*Snapshot, not updated. Since then the MCoCoNav re-run has finished (100-episode subset) and a first CoVer-Nav version has been run; current numbers are in Table 3 of the [README](../README.md).*
+
 **Habitat benchmarks (HM3D v0.2)** — HM3D access granted; success within 0.2 m of a goal view point, as in the official multi-robot rows (at 0.1 m Co-NavGPT gives 41.1 / 19.0).
 
 | Benchmark | Task | Robots | SR (%) ↑ | SPL (%) ↑ | Status |
