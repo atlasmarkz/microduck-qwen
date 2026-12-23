@@ -1,6 +1,10 @@
 # Pilot: which signals tell a true goal from a false one? (preregistered diagnostic)
 
 Status: designed 2026-12-09; both batches (160 + 160 episodes, amendment 1 in section 8) run and analysed 2026-12-15.
+**Correction (2026-12-24).** The axes of the annotated boxes were chosen per episode from the data and came out wrong in 53 of the 320
+episodes (`pilot.semantic_axes` other than `identity`), so object labels there are unreliable. The numbers below are left as reported.
+Without those episodes the combined AUROC is 0.773 (0.697-0.846), the best VLM signal 0.708; both verdicts stay the same. The hook is fixed.
+
 **Result: Rule 1 falls in the "decide with the user" band (AUROC 0.738); Rule 2 fails.** See section 9. The
 decision rules in section 5 are fixed before any pilot data is seen; a run that fails one is reported as failing it,
 and the rules are not moved afterwards.

@@ -84,7 +84,7 @@ log = "{out}/{name}.log"
 alive = subprocess.run("pgrep -f /content/job.py", shell=True, capture_output=True).returncode == 0
 n = sum(sum(1 for _ in open(f)) for f in glob.glob("{out}/{name}/run/part-*/episodes.jsonl"))
 print("RUNNING" if alive else "FINISHED", "| episodes", n)
-print(subprocess.run(f"grep -E 'PHASE|RUN|SCORE|FAILED|DEADLINE|Error' {{log}} | tail -12", shell=True,
+print(subprocess.run(f"grep -E 'PHASE|RUN|SCORE|FAILED|DEADLINE|Error|Verdict' {{log}} | tail -12", shell=True,
                      capture_output=True, text=True).stdout if os.path.exists(log) else "no log yet")
 """
 
@@ -93,7 +93,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("action", choices=["push", "status", "fetch", "stop"])
     p.add_argument("--name", required=True)
-    p.add_argument("--mode", choices=["probe", "run"], default="run")
+    p.add_argument("--mode", choices=["probe", "run", "detprobe"], default="run")
     p.add_argument("--split", default="val")
     p.add_argument("--planner", default="vlm")
     p.add_argument("--agents", type=int, default=2)
@@ -111,7 +111,7 @@ def main():
     a = p.parse_args()
     session = a.name
     if a.action == "push":
-        secrets = token_env() if a.mode == "run" else []
+        secrets = token_env() if a.mode != "probe" else []
         job = kaggle_launch.make_job(a, "colab", OUT_ROOT)
         source = kaggle_launch.job_source(job)
         if f"[{session}]" not in colab("sessions", check=False):

@@ -9,6 +9,7 @@ script (BUNDLE_PATHS at HEAD), so the kernel needs no GitHub credentials; the ke
     python experiments/habitat/kaggle_launch.py push --worker w1 --name probe1 --mode probe
     python experiments/habitat/kaggle_launch.py push --worker w1 --name xcheck1 --mode run --split val \
         --planner vlm --agents 2 --P 2 --scenes SCENE_A,SCENE_B --max-episodes 3
+    python experiments/habitat/kaggle_launch.py push --worker w1 --name detprobe1 --mode detprobe --deadline-h 2
     python experiments/habitat/kaggle_launch.py status --worker w1
     python experiments/habitat/kaggle_launch.py fetch --worker w1          # -> runs/kaggle/<worker>-<time>/
 """
@@ -73,8 +74,9 @@ def make_job(a, platform, out_root):
         raise SystemExit(f"commit {commit[:7]} is not on GitHub yet: push it first (records must name a pushed commit)")
     job = {"name": a.name, "commit": commit, "mode": a.mode, "deadline_h": a.deadline_h, "platform": platform,
            "out_root": out_root}
-    if a.mode == "run":
-        job["run"] = {"split": a.split, "agents": a.agents, "P": a.P, "planner": a.planner,
+    if a.mode in ("run", "detprobe"):
+        # the detector probe uses train scenes only, whatever --split says
+        job["run"] = {"split": "dev" if a.mode == "detprobe" else a.split, "agents": a.agents, "P": a.P, "planner": a.planner,
                       "scenes": [s for s in (a.scenes or "").split(",") if s], "max_episodes": a.max_episodes,
                       "env": dict(kv.split("=", 1) for kv in a.env),
                       "dev_scenes": a.dev_scenes, "dev_per_scene": a.dev_per_scene, "score_h": a.score_h,
@@ -97,7 +99,7 @@ def push(a):
     status = kaggle("kernels", "status", f"{username()}/conav-{a.worker}", check=False)
     if not a.force and re.search(r"QUEUED|RUNNING", status):
         raise SystemExit(f"worker {a.worker} is busy ({status.strip()[-60:]}): wait, cancel it on kaggle.com, or --force")
-    if a.mode == "run" and not token_dataset():
+    if a.mode != "probe" and not token_dataset():
         raise SystemExit("run jobs need KAGGLE_TOKEN_DATASET (the private dataset with token.env): Kaggle Secrets do not "
                          "answer in API-pushed versions")
     job = make_job(a, "kaggle", "/kaggle/working")
@@ -123,7 +125,7 @@ def main():
     p.add_argument("action", choices=["push", "status", "fetch"])
     p.add_argument("--worker", default="w1")
     p.add_argument("--name")
-    p.add_argument("--mode", choices=["probe", "run"], default="probe")
+    p.add_argument("--mode", choices=["probe", "run", "detprobe"], default="probe")
     p.add_argument("--split", default="val")
     p.add_argument("--planner", default="vlm")
     p.add_argument("--agents", type=int, default=2)
@@ -135,6 +137,8 @@ def main():
     p.add_argument("--deadline-h", type=float, default=11.3)
     p.add_argument("--dev-scenes", type=int, default=40, help="split dev: annotated train scenes (signal pilot)")
     p.add_argument("--dev-per-scene", type=int, default=4, help="split dev: episodes per scene (seed 0)")
+    p.add_argument("--dev-skip", type=int, default=0, help="split dev: skip the first scenes (a later batch)")
+    p.add_argument("--dev-exclude", help="split dev: fail if a scene of this list is drawn again")
     p.add_argument("--score-h", type=float, default=2.0, help="CONAV_DET=1: hours kept for scoring the crops")
     p.add_argument("--force", action="store_true", help="push even if the worker has a queued or running version")
     a = p.parse_args()

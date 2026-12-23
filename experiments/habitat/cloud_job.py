@@ -14,6 +14,7 @@ JOB (written in by kaggle_launch.py):
               kernel's Kaggle Secrets MATTERPORT_TOKEN_ID / MATTERPORT_TOKEN_SECRET and passed only to the download
               process; never printed). On Modal the same two values arrive as environment variables from the user's
               Modal secret and are removed from the environment before anything else starts
+              "detprobe": the detector-only probe on train scenes (detector_probe.py; no navigation, no Qwen server)
   run         {"split", "agents", "P", "planner", "scenes": [...], "max_episodes", "env": {...}}
   deadline_h  a run is stopped this many hours after the session starts, so finished episodes are saved inside
               Kaggle's session limit (episodes.jsonl is appended per episode)
@@ -313,6 +314,21 @@ def run(dl):
         raise SystemExit(f"RUN FAILED: no episode finished (see {summary['errors'] or WORK + '/par.log'})")
 
 
+def detprobe(dl):
+    t0 = time.time()
+    if dl.wait():
+        log(open(f"{WORK}/hm3d-download.log").read()[-3000:])
+        raise SystemExit("HM3D DOWNLOAD FAILED")
+    phase("data", t0)
+    t0 = time.time()
+    here = f"{REPO}/experiments/habitat"
+    # from Co-NavGPT2's folder: the weights of the detector in use were fetched there by conav_setup.sh
+    sh(f"cd /content/Co-NavGPT2 && HABITAT_DATA=/content/data /content/mamba/envs/conav/bin/python -u {here}/detector_probe.py "
+       f"all {WORK}/probe", f"{WORK}/detprobe.log", timeout=max(60, START + 3600 * float(JOB.get("deadline_h", 11.3)) - time.time()))
+    phase("probe", t0)
+    log(open(f"{WORK}/probe/report.md").read())
+
+
 def main():
     t0 = time.time()
     hardware()
@@ -322,10 +338,11 @@ def main():
     with open("/content/bundle.tar.gz", "wb") as f:
         f.write(base64.b64decode(BUNDLE))
     sh(f"tar -xzf /content/bundle.tar.gz -C {REPO}")
-    dl = start_download() if JOB["mode"] == "run" else None
+    dl = start_download() if JOB["mode"] in ("run", "detprobe") else None
     # simulator env (micromamba, habitat-sim 0.2.2, Co-NavGPT2 patched) and the agent side in parallel
     sim_env = subprocess.Popen(["bash", "-c", f"bash {REPO}/experiments/habitat/conav_setup.sh > {WORK}/conav-setup.log 2>&1"])
-    agent_side()
+    if JOB["mode"] != "detprobe":               # the probe needs neither Qwen nor its packages
+        agent_side()
     if sim_env.wait():
         log(open(f"{WORK}/conav-setup.log").read()[-4000:])
         raise SystemExit("CONAV SETUP FAILED")
@@ -334,7 +351,7 @@ def main():
         sh(f"bash {REPO}/experiments/habitat/mcoco_setup.sh", logfile=f"{WORK}/mcoco-setup.log")
         log(sh(f"tail -4 {WORK}/mcoco-setup.log"))
     phase("setup", t0)
-    probe() if JOB["mode"] == "probe" else run(dl)
+    {"probe": probe, "run": lambda: run(dl), "detprobe": lambda: detprobe(dl)}[JOB["mode"]]()
 
 
 try:

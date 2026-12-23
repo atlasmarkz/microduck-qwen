@@ -153,10 +153,10 @@ def episode_start(env):
 
     vps = [vp.agent_state.position for g in env.current_episode.goals for vp in (g.view_points or [])]
     vps = np.asarray(vps, dtype=np.float64).reshape(-1, 3)
-    _gt.update(tree=cKDTree(vps[:, [0, 2]]) if len(vps) else None, vp_y=vps[:, 1], agents={}, views=[], log_errors=0,
+    _gt.update(tree=cKDTree(vps[:, [0, 2]]) if len(vps) else None, vp_y=vps[:, 1], agents={}, views=[], log_errors=0, weak_errors=0,
                episode={"scene": os.path.basename(ep.scene_id), "episode_id": str(ep.episode_id),
                         "goal": ep.object_category})
-    if DET_DIR:
+    if DET_DIR or WEAK_DIR:
         _semantic_start(env)
     if MODE == "cover":
         import cover_nav
@@ -176,6 +176,7 @@ def _on_target(agent, pts, sample=200):
 
 
 DET_DIR = os.environ.get("CONAV_DET_DIR", "")   # per-detection records + crops (signal pilot, train split only)
+WEAK_DIR = os.environ.get("CONAV_WEAK_DIR", "")  # every step's pose, goal visibility and weak boxes (PLAN-WEAK-EVIDENCE.md)
 VIEWS_PER_EPISODE = 40              # crop pairs kept per episode, one per (robot, instance, viewpoint bin)
 SECTOR_DEG, RING_M = 30, 1.0        # viewpoint bin: bearing from the instance to the robot x distance (PILOT-SIGNALS 4.1)
 CAMERA_HEIGHT_M = 0.88              # Co-NavGPT2's sensor height: floor = camera y - this
@@ -220,9 +221,9 @@ def _semantic_start(env):
         for g in env.current_episode.goals:
             d = np.linalg.norm(centre - np.asarray(g.position, dtype=np.float64), axis=1)
             goal_j.append((int(np.argmin(d)), [vp.agent_state.position for vp in (g.view_points or [])]))
-        # The boxes' axes need not be habitat's world axes (Kaggle pilot-smoke, 2026-12-09: detections on the goal by
-        # its view points fell in no box). The frame is chosen from the data: the axis map under which the goal boxes
-        # are closest, horizontally, to their own view points (navigable points within ~1 m of the object).
+        # The boxes are in habitat's world axes ("identity"). Until 2026-12-24 the axes were chosen per episode as those that
+        # brought the goals closest to their view points, which picked a wrong map in 53 of the pilot's 320 episodes
+        # (PILOT-SIGNALS.md, correction). The residuals of the other maps are still recorded.
         best, _sem["axis_residuals"] = None, {}
         for name, (perm, sign) in AXIS_MAPS.items():
             res = []
@@ -231,7 +232,7 @@ def _semantic_start(env):
                     c = centre[j][perm] * sign
                     res.append(float(np.min(np.hypot(*(np.asarray(vps)[:, [0, 2]] - c[[0, 2]]).T))))
             _sem["axis_residuals"][name] = round(float(np.median(res)), 3) if res else None
-            if res and (best is None or np.median(res) < best[1]):
+            if res and name == "identity":
                 best = (name, float(np.median(res)))
         if best is None:
             _sem["error"] = "goals have no view points"
@@ -247,7 +248,7 @@ def _semantic_start(env):
         # a view point is within about 1 m of its object; the box centre can be up to half the object's size further
         _sem["ok"] = best[1] <= 2.0
         if not _sem["ok"]:
-            _sem["error"] = f"no axis map lines the goal boxes up with their view points ({best[0]}: {best[1]:.2f} m)"
+            _sem["error"] = f"the goal boxes are not near their view points ({best[1]:.2f} m)"
     except Exception as e:                      # the pilot must never stop the run
         _sem["error"] = f"{type(e).__name__}: {e}"[:200]
 
@@ -324,6 +325,58 @@ def _log_detection(agent, frac, conf, xyxy, image, depth, mask, camera_pts):
            "view_bin": list(view_bin), "crop": crop}
     with open(os.path.join(DET_DIR, "detections.jsonl"), "a") as f:
         f.write(json.dumps(rec) + "\n")
+
+
+def raw_detections(agent, detections, depth, camera_T):
+    """Weak-evidence diagnostic (CONAV_WEAK=1): called with every frame's boxes before Co-NavGPT2's confidence cut.
+    Reads only, draws no random numbers, returns nothing: the agent behaves the same with it on or off."""
+    if not WEAK_DIR:
+        return
+    try:
+        _log_frame(agent, detections, np.asarray(depth), np.asarray(camera_T, float))
+    except Exception as e:                      # the diagnostic must never stop the run
+        _gt["weak_errors"] = _gt.get("weak_errors", 0) + 1
+        if _gt["weak_errors"] <= 3:
+            print("WEAK LOG ERROR", type(e).__name__, e, flush=True)
+
+
+def _log_frame(agent, det, depth, T):
+    import weak_evidence as W
+
+    K = agent.camera_K
+    v0, u0 = np.mgrid[0:depth.shape[0], 0:depth.shape[1]]
+    cam = _world(agent, T[:3, 3])[0]
+    px, goal = 0, None
+    if _sem.get("ok"):
+        shared = W.back_project(depth, K.fx, K.fy, K.cx, K.cy) @ T[:3, :3].T + T[:3, 3]
+        px, j = W.visible_goal(_world(agent, shared), _sem["centre"], _sem["half"],
+                               [_sem["ids"].index(g) for g in _sem["goal_ids"]])
+        if j is not None:
+            goal = {"id": _sem["ids"][j], "dist": round(float(np.linalg.norm(_sem["centre"][j] - cam)), 2)}
+    boxes = []
+    for i in range(len(det.xyxy)):
+        if det.class_id[i] != agent.goal_id or det.mask is None:
+            continue
+        m = np.asarray(det.mask[i], bool) & (depth > 0)
+        rec = {"conf": round(float(det.confidence[i]), 4), "xyxy": [round(float(x), 1) for x in det.xyxy[i]],
+               "n": int(m.sum()), "rival": W.rival(i, det.xyxy, det.confidence, det.class_id)}
+        if rec["n"] >= 10:                      # as Co-NavGPT2: fewer points make no candidate
+            z, u, v = depth[m], u0[m], v0[m]
+            pts = np.stack([(u - K.cx) * z / K.fx, (v - K.cy) * z / K.fy, z], axis=1)
+            shared = pts @ T[:3, :3].T + T[:3, 3]
+            world = _world(agent, shared)
+            c = np.median(world, axis=0)
+            inst, cat, _ = _instance(world)
+            rec.update(c=[round(float(x), 2) for x in c], dist=round(float(np.linalg.norm(c - cam)), 2),
+                       on_target=round(_on_target(agent, shared), 2), instance=inst, cat=cat,
+                       is_goal=inst is not None and inst in _sem.get("goal_ids", []))
+        boxes.append(rec)
+    os.makedirs(WEAK_DIR, exist_ok=True)
+    ep = _gt["episode"]
+    with open(os.path.join(WEAK_DIR, "frames.jsonl"), "a") as f:
+        f.write(json.dumps({"key": f"{ep['scene']}/{ep['episode_id']}", "goal": ep["goal"], "robot": agent.agent_id,
+                            "step": int(agent.l_step), "pos": [round(float(x), 2) for x in cam], "sem": bool(_sem.get("ok")),
+                            "goal_px": px, "goal_obj": goal, "boxes": boxes}) + "\n")
 
 
 def actions_taken(agents, actions):
@@ -424,6 +477,8 @@ def episode_end(env, metrics, count, agents, args):
               "steps": int(agents[0].l_step), "assign_calls": _state["calls"], "wall_s": round(now - _state["start"], 1),
               "metrics": flat, "oracle_verify": ORACLE, "robots": _diagnostics(agents),
               "platform": os.environ.get("CONAV_PLATFORM", "colab")}
+    if WEAK_DIR:
+        record["weak_errors"] = _gt.get("weak_errors", 0)
     if MODE == "cover" and _cover["team"] is not None:
         team = _cover["team"]
         record["cover"] = dict(team.stats, ablate=sorted(__import__("cover_nav").ABLATE), hypotheses=[

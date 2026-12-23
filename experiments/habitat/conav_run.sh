@@ -24,6 +24,8 @@ mkdir -p "$out"
 export PYTHONPATH="$repo/experiments/habitat${PYTHONPATH:+:$PYTHONPATH}" CONAV_EPISODE_LOG="$out/episodes.jsonl"   CONAV_NUM_AGENTS="$agents" CONAV_PLANNER="${CONAV_PLANNER:-vlm}" CONAV_SEED="${CONAV_SEED:-0}"
 # CONAV_DET=1: per-detection records and crops in OUT/detections (CoVer-Nav calibration data; train-derived splits only)
 export CONAV_DET_DIR="${CONAV_DET:+$out/detections}"
+# CONAV_WEAK=1: every step's pose, goal visibility and goal-class boxes from confidence 0.1 in OUT/weak (train split only)
+export CONAV_WEAK_DIR="${CONAV_WEAK:+$out/weak}"
 cd /content/Co-NavGPT2
 # CONAV_SCENES="a,b,...": this process runs only those scenes (DATASET.CONTENT_SCENES; conav_par.sh splits a split's
 # scenes across parallel processes this way). The config variant lives next to the output.

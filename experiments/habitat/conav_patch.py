@@ -38,6 +38,10 @@ PATCHES = {
          "                if __import__('conav_hooks').keep_detection(self, camera_object_pcd, "
          "float(detections.confidence[mask_idx]), detections.xyxy[mask_idx], image, depth, mask):\n"
          "                    self.object_pcd += camera_object_pcd\n"),
+        # weak-evidence diagnostic (CONAV_WEAK=1): all boxes of the frame, before the confidence cut (reads only)
+        ("        detections = self.obj_det_seg.detect(image) \n",
+         "        detections = self.obj_det_seg.detect(image) \n"
+         "        __import__('conav_hooks').raw_detections(self, detections, depth, camera_matrix_T)\n"),
         # CoVer-Nav negative evidence: each robot's current point cloud in the shared frame (no-op for other planners)
         ("        full_scene_pcd.transform(camera_matrix_T)\n",
          "        full_scene_pcd.transform(camera_matrix_T)\n"
